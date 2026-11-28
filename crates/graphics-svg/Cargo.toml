@@ -1,0 +1,16 @@
+[package]
+name = "graphics-svg"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+roxmltree = { workspace = true }
+graphics-security = { path = "../graphics-security" }
+graphics-memory = { path = "../graphics-memory" }
+graphics-core = { path = "../graphics-core" }
+graphics-renderer = { path = "../graphics-renderer" }
+graphics-canvas = { path = "../graphics-canvas" }
