@@ -62,6 +62,6 @@ export class Graphics {
 }
 
 export { Image } from "./image.js";
-export { Canvas, CanvasRenderingContext2D } from "./canvas.js";
+export { Canvas, CanvasRenderingContext2D, CanvasGradient } from "./canvas.js";
 export * from "./types.js";
 export default Graphics;

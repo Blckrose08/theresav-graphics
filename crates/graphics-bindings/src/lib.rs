@@ -5,7 +5,7 @@ use graphics_core::{EngineContext, PixelBuffer};
 use graphics_security::SecurityProfile;
 use graphics_codec::{EncodeOptions, ImageFormat, UnifiedEncoder};
 use graphics_image::{BlendMode, Image, ResizeFilter};
-use graphics_canvas::Canvas;
+use graphics_canvas::{Canvas, CanvasGradient, CanvasStyle};
 use graphics_svg::{SvgParser, SvgRenderer};
 use graphics_layers::LayerStack;
 use graphics_animation::{AnimatedGif, AnimationFrame};
@@ -217,6 +217,22 @@ impl NativeImage {
 }
 
 #[napi]
+pub struct NativeCanvasGradient {
+    pub(crate) inner: CanvasGradient,
+}
+
+#[napi]
+impl NativeCanvasGradient {
+    #[napi]
+    pub fn add_color_stop(&mut self, offset: f64, color: String) -> Result<()> {
+        let parsed = CanvasStyle::parse_color(&color)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.inner.add_color_stop(offset, parsed);
+        Ok(())
+    }
+}
+
+#[napi]
 pub struct NativeCanvas {
     inner: Canvas,
 }
@@ -300,6 +316,62 @@ impl NativeCanvas {
     pub fn line_to(&mut self, x: f64, y: f64) -> Result<()> {
         self.inner.get_context_2d().line_to(x, y)
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn bezier_curve_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> Result<()> {
+        self.inner.get_context_2d().bezier_curve_to(c1x, c1y, c2x, c2y, x, y)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn quadratic_curve_to(&mut self, cx: f64, cy: f64, x: f64, y: f64) -> Result<()> {
+        self.inner.get_context_2d().quadratic_curve_to(cx, cy, x, y)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<()> {
+        self.inner.get_context_2d().rect(x, y, w, h)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn create_linear_gradient(&self, x0: f64, y0: f64, x1: f64, y1: f64) -> NativeCanvasGradient {
+        NativeCanvasGradient {
+            inner: CanvasGradient::Linear {
+                x0,
+                y0,
+                x1,
+                y1,
+                stops: Vec::new(),
+            },
+        }
+    }
+
+    #[napi]
+    pub fn create_radial_gradient(&self, x0: f64, y0: f64, r0: f64, x1: f64, y1: f64, r1: f64) -> NativeCanvasGradient {
+        NativeCanvasGradient {
+            inner: CanvasGradient::Radial {
+                x0,
+                y0,
+                r0,
+                x1,
+                y1,
+                r1,
+                stops: Vec::new(),
+            },
+        }
+    }
+
+    #[napi]
+    pub fn set_fill_gradient(&mut self, gradient: &NativeCanvasGradient) {
+        self.inner.get_context_2d().set_fill_style(CanvasStyle::Gradient(gradient.inner.clone()));
+    }
+
+    #[napi]
+    pub fn set_stroke_gradient(&mut self, gradient: &NativeCanvasGradient) {
+        self.inner.get_context_2d().set_stroke_style(CanvasStyle::Gradient(gradient.inner.clone()));
     }
 
     #[napi]
