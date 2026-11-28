@@ -2,6 +2,26 @@ import { native } from "./native.js";
 import type { EncodeOptions, ImageFormat } from "./types.js";
 import type { Image } from "./image.js";
 
+export class ImageData {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+
+  constructor(width: number, height: number);
+  constructor(data: Uint8ClampedArray | Uint8Array | Buffer, width: number, height?: number);
+  constructor(arg1: any, arg2?: number, arg3?: number) {
+    if (typeof arg1 === "number") {
+      this.width = arg1;
+      this.height = arg2!;
+      this.data = new Uint8ClampedArray(this.width * this.height * 4);
+    } else {
+      this.data = arg1 instanceof Uint8ClampedArray ? arg1 : new Uint8ClampedArray(arg1.buffer || arg1);
+      this.width = arg2!;
+      this.height = arg3 || (this.data.length / (this.width * 4));
+    }
+  }
+}
+
 export class CanvasGradient {
   private _native: any;
 
@@ -25,6 +45,44 @@ export class CanvasRenderingContext2D {
     this._canvas = canvas;
   }
 
+  get canvas(): Canvas {
+    return this._canvas;
+  }
+
+  // 1. Transform & State Stack
+  save(): void {
+    this._canvas.native.save();
+  }
+
+  restore(): void {
+    this._canvas.native.restore();
+  }
+
+  translate(x: number, y: number): void {
+    this._canvas.native.translate(x, y);
+  }
+
+  scale(sx: number, sy: number): void {
+    this._canvas.native.scale(sx, sy);
+  }
+
+  rotate(angle: number): void {
+    this._canvas.native.rotate(angle);
+  }
+
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this._canvas.native.setTransform(a, b, c, d, e, f);
+  }
+
+  resetTransform(): void {
+    this._canvas.native.resetTransform();
+  }
+
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this._canvas.native.setTransform(a, b, c, d, e, f);
+  }
+
+  // 2. Gradients & Styles
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient {
     return new CanvasGradient(this._canvas.native.createLinearGradient(x0, y0, x1, y1));
   }
@@ -57,10 +115,36 @@ export class CanvasRenderingContext2D {
     this._canvas.native.setLineWidth(width);
   }
 
+  set lineCap(cap: string) {
+    this._canvas.native.setLineCap(cap);
+  }
+
+  set lineJoin(join: string) {
+    this._canvas.native.setLineJoin(join);
+  }
+
   set globalAlpha(alpha: number) {
     this._canvas.native.setGlobalAlpha(alpha);
   }
 
+  // 3. Shadows
+  set shadowColor(color: string) {
+    this._canvas.native.setShadowColor(color);
+  }
+
+  set shadowBlur(blur: number) {
+    this._canvas.native.setShadowBlur(blur);
+  }
+
+  set shadowOffsetX(ox: number) {
+    this._canvas.native.setShadowOffsetX(ox);
+  }
+
+  set shadowOffsetY(oy: number) {
+    this._canvas.native.setShadowOffsetY(oy);
+  }
+
+  // 4. Font & Typography
   set font(fontStr: string) {
     this._canvas.native.setFont(fontStr);
   }
@@ -77,6 +161,15 @@ export class CanvasRenderingContext2D {
     return this._canvas.native.measureText(text);
   }
 
+  fillText(text: string, x: number, y: number): void {
+    this._canvas.native.fillText(text, x, y);
+  }
+
+  strokeText(text: string, x: number, y: number): void {
+    this._canvas.native.fillText(text, x, y);
+  }
+
+  // 5. Rectangles
   fillRect(x: number, y: number, w: number, h: number): void {
     this._canvas.native.fillRect(x, y, w, h);
   }
@@ -89,6 +182,7 @@ export class CanvasRenderingContext2D {
     this._canvas.native.clearRect(x, y, w, h);
   }
 
+  // 6. Path APIs
   beginPath(): void {
     this._canvas.native.beginPath();
   }
@@ -117,6 +211,27 @@ export class CanvasRenderingContext2D {
     this._canvas.native.rect(x, y, w, h);
   }
 
+  roundRect(x: number, y: number, w: number, h: number, radii: number | number[] = 0): void {
+    let rtl = 0, rtr = 0, rbr = 0, rbl = 0;
+    if (typeof radii === "number") {
+      rtl = rtr = rbr = rbl = radii;
+    } else if (Array.isArray(radii)) {
+      if (radii.length === 1) {
+        rtl = rtr = rbr = rbl = radii[0];
+      } else if (radii.length === 2) {
+        rtl = rbr = radii[0];
+        rtr = rbl = radii[1];
+      } else if (radii.length === 3) {
+        rtl = radii[0];
+        rtr = rbl = radii[1];
+        rbr = radii[2];
+      } else if (radii.length >= 4) {
+        [rtl, rtr, rbr, rbl] = radii;
+      }
+    }
+    this._canvas.native.roundRect(x, y, w, h, rtl, rtr, rbr, rbl);
+  }
+
   arc(
     cx: number,
     cy: number,
@@ -128,6 +243,19 @@ export class CanvasRenderingContext2D {
     this._canvas.native.arc(cx, cy, radius, startAngle, endAngle, anticlockwise);
   }
 
+  ellipse(
+    cx: number,
+    cy: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number,
+    anticlockwise: boolean = false
+  ): void {
+    this._canvas.native.ellipse(cx, cy, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise);
+  }
+
   fill(): void {
     this._canvas.native.fill();
   }
@@ -136,10 +264,7 @@ export class CanvasRenderingContext2D {
     this._canvas.native.stroke();
   }
 
-  fillText(text: string, x: number, y: number): void {
-    this._canvas.native.fillText(text, x, y);
-  }
-
+  // 7. Image Drawing
   drawImage(
     image: Image,
     arg1: number,
@@ -161,6 +286,21 @@ export class CanvasRenderingContext2D {
     } else {
       this._canvas.native.drawImage(image.native, 0, 0, iw, ih, arg1, arg2, iw, ih);
     }
+  }
+
+  // 8. Pixel & ImageData
+  getImageData(sx: number, sy: number, sw: number, sh: number): ImageData {
+    const res = this._canvas.native.getImageData(Math.floor(sx), Math.floor(sy), Math.floor(sw), Math.floor(sh));
+    return new ImageData(new Uint8ClampedArray(res.data.buffer || res.data), res.width, res.height);
+  }
+
+  putImageData(imageData: { data: Buffer | Uint8Array | Uint8ClampedArray; width: number; height: number }, dx: number, dy: number): void {
+    const buf = Buffer.isBuffer(imageData.data) ? imageData.data : Buffer.from(imageData.data.buffer || imageData.data);
+    this._canvas.native.putImageData(buf, Math.floor(dx), Math.floor(dy), imageData.width, imageData.height);
+  }
+
+  createImageData(width: number, height: number): ImageData {
+    return new ImageData(width, height);
   }
 }
 
@@ -190,7 +330,35 @@ export class Canvas {
     return new CanvasRenderingContext2D(this);
   }
 
-  // Direct helper methods matching Canvas 2D
+  // Direct shortcuts matching Canvas 2D
+  save(): void {
+    this._native.save();
+  }
+
+  restore(): void {
+    this._native.restore();
+  }
+
+  translate(x: number, y: number): void {
+    this._native.translate(x, y);
+  }
+
+  scale(sx: number, sy: number): void {
+    this._native.scale(sx, sy);
+  }
+
+  rotate(angle: number): void {
+    this._native.rotate(angle);
+  }
+
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this._native.setTransform(a, b, c, d, e, f);
+  }
+
+  resetTransform(): void {
+    this._native.resetTransform();
+  }
+
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient {
     return new CanvasGradient(this._native.createLinearGradient(x0, y0, x1, y1));
   }
@@ -199,19 +367,23 @@ export class Canvas {
     return new CanvasGradient(this._native.createRadialGradient(x0, y0, r0, x1, y1, r1));
   }
 
-  set fillStyle(style: string | CanvasGradient) {
+  set fillStyle(style: string | CanvasGradient | any) {
     if (typeof style === "string") {
       this._native.setFillStyle(style);
-    } else if (style instanceof CanvasGradient) {
-      this._native.setFillGradient(style.native);
+    } else if (style && (style instanceof CanvasGradient || style.native)) {
+      this._native.setFillGradient(style.native || style);
+    } else if (style) {
+      this._native.setFillGradient(style);
     }
   }
 
-  set strokeStyle(style: string | CanvasGradient) {
+  set strokeStyle(style: string | CanvasGradient | any) {
     if (typeof style === "string") {
       this._native.setStrokeStyle(style);
-    } else if (style instanceof CanvasGradient) {
-      this._native.setStrokeGradient(style.native);
+    } else if (style && (style instanceof CanvasGradient || style.native)) {
+      this._native.setStrokeGradient(style.native || style);
+    } else if (style) {
+      this._native.setStrokeGradient(style);
     }
   }
 
@@ -219,12 +391,48 @@ export class Canvas {
     this._native.setLineWidth(width);
   }
 
+  set lineCap(cap: string) {
+    this._native.setLineCap(cap);
+  }
+
+  set lineJoin(join: string) {
+    this._native.setLineJoin(join);
+  }
+
   set globalAlpha(alpha: number) {
     this._native.setGlobalAlpha(alpha);
   }
 
+  set shadowColor(color: string) {
+    this._native.setShadowColor(color);
+  }
+
+  set shadowBlur(blur: number) {
+    this._native.setShadowBlur(blur);
+  }
+
+  set shadowOffsetX(ox: number) {
+    this._native.setShadowOffsetX(ox);
+  }
+
+  set shadowOffsetY(oy: number) {
+    this._native.setShadowOffsetY(oy);
+  }
+
   set font(fontStr: string) {
     this._native.setFont(fontStr);
+  }
+
+  set textAlign(align: string) {
+    this._native.setTextAlign(align);
+  }
+
+  set textBaseline(baseline: string) {
+    this._native.setTextBaseline(baseline);
+  }
+
+  measureText(text: string): { width: number; [key: string]: number } {
+    return this._native.measureText(text);
   }
 
   fillRect(x: number, y: number, w: number, h: number): void {
@@ -267,6 +475,27 @@ export class Canvas {
     this._native.rect(x, y, w, h);
   }
 
+  roundRect(x: number, y: number, w: number, h: number, radii: number | number[] = 0): void {
+    let rtl = 0, rtr = 0, rbr = 0, rbl = 0;
+    if (typeof radii === "number") {
+      rtl = rtr = rbr = rbl = radii;
+    } else if (Array.isArray(radii)) {
+      if (radii.length === 1) {
+        rtl = rtr = rbr = rbl = radii[0];
+      } else if (radii.length === 2) {
+        rtl = rbr = radii[0];
+        rtr = rbl = radii[1];
+      } else if (radii.length === 3) {
+        rtl = radii[0];
+        rtr = rbl = radii[1];
+        rbr = radii[2];
+      } else if (radii.length >= 4) {
+        [rtl, rtr, rbr, rbl] = radii;
+      }
+    }
+    this._native.roundRect(x, y, w, h, rtl, rtr, rbr, rbl);
+  }
+
   arc(
     cx: number,
     cy: number,
@@ -276,6 +505,19 @@ export class Canvas {
     anticlockwise: boolean = false
   ): void {
     this._native.arc(cx, cy, radius, startAngle, endAngle, anticlockwise);
+  }
+
+  ellipse(
+    cx: number,
+    cy: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number,
+    anticlockwise: boolean = false
+  ): void {
+    this._native.ellipse(cx, cy, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise);
   }
 
   fill(): void {
@@ -290,16 +532,8 @@ export class Canvas {
     this._native.fillText(text, x, y);
   }
 
-  set textAlign(align: string) {
-    this._native.setTextAlign(align);
-  }
-
-  set textBaseline(baseline: string) {
-    this._native.setTextBaseline(baseline);
-  }
-
-  measureText(text: string): { width: number; [key: string]: number } {
-    return this._native.measureText(text);
+  strokeText(text: string, x: number, y: number): void {
+    this._native.fillText(text, x, y);
   }
 
   drawImage(
@@ -325,11 +559,43 @@ export class Canvas {
     }
   }
 
+  getImageData(sx: number, sy: number, sw: number, sh: number): ImageData {
+    const res = this._native.getImageData(Math.floor(sx), Math.floor(sy), Math.floor(sw), Math.floor(sh));
+    return new ImageData(new Uint8ClampedArray(res.data.buffer || res.data), res.width, res.height);
+  }
+
+  putImageData(imageData: { data: Buffer | Uint8Array | Uint8ClampedArray; width: number; height: number }, dx: number, dy: number): void {
+    const buf = Buffer.isBuffer(imageData.data) ? imageData.data : Buffer.from(imageData.data.buffer || imageData.data);
+    this._native.putImageData(buf, Math.floor(dx), Math.floor(dy), imageData.width, imageData.height);
+  }
+
+  createImageData(width: number, height: number): ImageData {
+    return new ImageData(width, height);
+  }
+
   async toBuffer(format: ImageFormat = "png", options?: EncodeOptions): Promise<Buffer> {
+    return this._native.toBuffer(format, options?.quality);
+  }
+
+  async encode(format: ImageFormat = "png", options?: EncodeOptions): Promise<Buffer> {
     return this._native.toBuffer(format, options?.quality);
   }
 
   async toFile(path: string, format: ImageFormat = "png", options?: EncodeOptions): Promise<void> {
     this._native.toFile(path, format, options?.quality);
+  }
+
+  async toDataURL(format: string = "image/png", quality?: number): Promise<string> {
+    const fmt = format.includes("jpeg") || format.includes("jpg") ? "jpeg" : format.includes("webp") ? "webp" : "png";
+    const buf = await this.toBuffer(fmt as any, quality !== undefined ? { quality } : undefined);
+    const mime = format.startsWith("image/") ? format : `image/${format}`;
+    return `data:${mime};base64,${buf.toString("base64")}`;
+  }
+
+  toDataURLSync(format: string = "image/png", quality?: number): string {
+    const fmt = format.includes("jpeg") || format.includes("jpg") ? "jpeg" : format.includes("webp") ? "webp" : "png";
+    const buf = this._native.toBuffer(fmt, quality);
+    const mime = format.startsWith("image/") ? format : `image/${format}`;
+    return `data:${mime};base64,${buf.toString("base64")}`;
   }
 }

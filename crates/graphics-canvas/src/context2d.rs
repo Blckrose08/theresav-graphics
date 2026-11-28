@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use graphics_core::PixelBuffer;
 use graphics_font::{FontManager, TextLayout, TextMetrics};
-use graphics_renderer::{Path2D, SoftwareRasterizer, Transform2D};
+use graphics_renderer::{LineCap, LineJoin, Path2D, SoftwareRasterizer, Transform2D};
 use crate::error::CanvasResult;
 use crate::state::{CanvasStateStack, TextAlign, TextBaseline};
 use crate::style::{CanvasGradient, CanvasStyle};
@@ -84,6 +84,24 @@ impl<'a> CanvasRenderingContext2D<'a> {
         let color = CanvasStyle::parse_color(color_str)?;
         self.set_stroke_style(CanvasStyle::Color(color));
         Ok(())
+    }
+
+    pub fn set_line_cap_str(&mut self, cap: &str) {
+        let c = match cap.trim().to_lowercase().as_str() {
+            "round" => LineCap::Round,
+            "square" => LineCap::Square,
+            _ => LineCap::Butt,
+        };
+        self.states.current_mut().line_cap = c;
+    }
+
+    pub fn set_line_join_str(&mut self, join: &str) {
+        let j = match join.trim().to_lowercase().as_str() {
+            "round" => LineJoin::Round,
+            "bevel" => LineJoin::Bevel,
+            _ => LineJoin::Miter,
+        };
+        self.states.current_mut().line_join = j;
     }
 
     pub fn set_line_width(&mut self, width: f64) {
@@ -303,6 +321,88 @@ impl<'a> CanvasRenderingContext2D<'a> {
 
     pub fn rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> CanvasResult<()> {
         self.current_path.rect(x, y, w, h)?;
+        Ok(())
+    }
+
+    pub fn ellipse(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        rotation: f64,
+        start_angle: f64,
+        end_angle: f64,
+        anticlockwise: bool,
+    ) -> CanvasResult<()> {
+        self.current_path.ellipse(cx, cy, rx, ry, rotation, start_angle, end_angle, anticlockwise)?;
+        Ok(())
+    }
+
+    pub fn round_rect(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        r_tl: f64,
+        r_tr: f64,
+        r_br: f64,
+        r_bl: f64,
+    ) -> CanvasResult<()> {
+        self.current_path.round_rect(x, y, w, h, r_tl, r_tr, r_br, r_bl)?;
+        Ok(())
+    }
+
+    pub fn get_image_data(&self, sx: i32, sy: i32, sw: u32, sh: u32) -> CanvasResult<Vec<u8>> {
+        let bw = self.buffer.width() as i32;
+        let bh = self.buffer.height() as i32;
+        let mut out = vec![0u8; (sw * sh * 4) as usize];
+
+        for row in 0..sh as i32 {
+            let py = sy + row;
+            if py < 0 || py >= bh {
+                continue;
+            }
+            let buf_row = self.buffer.row(py as u32)?;
+            for col in 0..sw as i32 {
+                let px = sx + col;
+                if px < 0 || px >= bw {
+                    continue;
+                }
+                let src_idx = px as usize * 4;
+                let dst_idx = (row as usize * sw as usize + col as usize) * 4;
+                out[dst_idx..dst_idx + 4].copy_from_slice(&buf_row[src_idx..src_idx + 4]);
+            }
+        }
+
+        Ok(out)
+    }
+
+    pub fn put_image_data(&mut self, data: &[u8], dx: i32, dy: i32, dw: u32, dh: u32) -> CanvasResult<()> {
+        let bw = self.buffer.width() as i32;
+        let bh = self.buffer.height() as i32;
+
+        for row in 0..dh as i32 {
+            let py = dy + row;
+            if py < 0 || py >= bh {
+                continue;
+            }
+            let buf_row = self.buffer.row_mut(py as u32)?;
+            let (chunks, _) = buf_row.as_chunks_mut::<4>();
+
+            for col in 0..dw as i32 {
+                let px = dx + col;
+                if px < 0 || px >= bw {
+                    continue;
+                }
+                let src_idx = (row as usize * dw as usize + col as usize) * 4;
+                if src_idx + 4 <= data.len() {
+                    chunks[px as usize].copy_from_slice(&data[src_idx..src_idx + 4]);
+                }
+            }
+        }
+
         Ok(())
     }
 

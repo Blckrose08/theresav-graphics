@@ -134,6 +134,103 @@ impl Path2D {
         Ok(())
     }
 
+    pub fn ellipse(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        rotation: f64,
+        start_angle: f64,
+        end_angle: f64,
+        anticlockwise: bool,
+    ) -> RenderResult<()> {
+        SecurityValidator::validate_finite(cx, "ellipse cx")?;
+        SecurityValidator::validate_finite(cy, "ellipse cy")?;
+        SecurityValidator::validate_finite(rx, "ellipse rx")?;
+        SecurityValidator::validate_finite(ry, "ellipse ry")?;
+        SecurityValidator::validate_finite(rotation, "ellipse rotation")?;
+        SecurityValidator::validate_finite(start_angle, "ellipse start_angle")?;
+        SecurityValidator::validate_finite(end_angle, "ellipse end_angle")?;
+
+        if rx <= 0.0 || ry <= 0.0 {
+            return Ok(());
+        }
+
+        let mut diff = end_angle - start_angle;
+        let two_pi = std::f64::consts::TAU;
+
+        if !anticlockwise && diff < 0.0 {
+            diff = diff.rem_euclid(two_pi);
+        } else if anticlockwise && diff > 0.0 {
+            diff = -((-diff).rem_euclid(two_pi));
+        }
+
+        let steps = ((diff.abs() / (std::f64::consts::PI / 16.0)).ceil() as usize).clamp(8, 128);
+        let step_angle = diff / steps as f64;
+        let cos_r = rotation.cos();
+        let sin_r = rotation.sin();
+
+        for i in 0..=steps {
+            let angle = start_angle + step_angle * i as f64;
+            let ex = rx * angle.cos();
+            let ey = ry * angle.sin();
+            let px = cx + ex * cos_r - ey * sin_r;
+            let py = cy + ex * sin_r + ey * cos_r;
+            if i == 0 && self.commands.is_empty() {
+                self.move_to(px, py)?;
+            } else {
+                self.line_to(px, py)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn round_rect(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        r_tl: f64,
+        r_tr: f64,
+        r_br: f64,
+        r_bl: f64,
+    ) -> RenderResult<()> {
+        SecurityValidator::validate_finite(x, "roundRect x")?;
+        SecurityValidator::validate_finite(y, "roundRect y")?;
+        SecurityValidator::validate_finite(w, "roundRect w")?;
+        SecurityValidator::validate_finite(h, "roundRect h")?;
+
+        let max_r = (w.abs().min(h.abs())) * 0.5;
+        let rtl = r_tl.clamp(0.0, max_r);
+        let rtr = r_tr.clamp(0.0, max_r);
+        let rbr = r_br.clamp(0.0, max_r);
+        let rbl = r_bl.clamp(0.0, max_r);
+
+        self.move_to(x + rtl, y)?;
+        self.line_to(x + w - rtr, y)?;
+        if rtr > 0.0 {
+            self.quadratic_curve_to(x + w, y, x + w, y + rtr)?;
+        }
+        self.line_to(x + w, y + h - rbr)?;
+        if rbr > 0.0 {
+            self.quadratic_curve_to(x + w, y + h, x + w - rbr, y + h)?;
+        }
+        self.line_to(x + rbl, y + h)?;
+        if rbl > 0.0 {
+            self.quadratic_curve_to(x, y + h, x, y + h - rbl)?;
+        }
+        self.line_to(x, y + rtl)?;
+        if rtl > 0.0 {
+            self.quadratic_curve_to(x, y, x + rtl, y)?;
+        }
+        self.close_path();
+
+        Ok(())
+    }
+
     pub fn flatten(&self, tolerance: f64) -> Vec<Vec<(f64, f64)>> {
         let tol = tolerance.max(0.1);
         let mut subpaths = Vec::new();

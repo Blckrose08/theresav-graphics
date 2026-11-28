@@ -233,6 +233,13 @@ impl NativeCanvasGradient {
 }
 
 #[napi(object)]
+pub struct NativeImageData {
+    pub width: u32,
+    pub height: u32,
+    pub data: Buffer,
+}
+
+#[napi(object)]
 pub struct NativeTextMetrics {
     pub width: f64,
     pub actual_bounding_box_left: f64,
@@ -268,6 +275,127 @@ impl NativeCanvas {
     #[napi]
     pub fn height(&self) -> u32 {
         self.inner.height()
+    }
+
+    #[napi]
+    pub fn save(&mut self) {
+        self.inner.get_context_2d().save();
+    }
+
+    #[napi]
+    pub fn restore(&mut self) -> Result<()> {
+        self.inner.get_context_2d().restore()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn translate(&mut self, tx: f64, ty: f64) -> Result<()> {
+        self.inner.get_context_2d().translate(tx, ty)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn scale(&mut self, sx: f64, sy: f64) -> Result<()> {
+        self.inner.get_context_2d().scale(sx, sy)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn rotate(&mut self, angle: f64) -> Result<()> {
+        self.inner.get_context_2d().rotate(angle)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn set_transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) -> Result<()> {
+        self.inner.get_context_2d().set_transform(a, b, c, d, e, f)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn reset_transform(&mut self) {
+        self.inner.get_context_2d().reset_transform();
+    }
+
+    #[napi]
+    pub fn set_line_cap(&mut self, cap: String) {
+        self.inner.get_context_2d().set_line_cap_str(&cap);
+    }
+
+    #[napi]
+    pub fn set_line_join(&mut self, join: String) {
+        self.inner.get_context_2d().set_line_join_str(&join);
+    }
+
+    #[napi]
+    pub fn set_shadow_color(&mut self, color: String) -> Result<()> {
+        self.inner.get_context_2d().set_shadow_color(&color)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn set_shadow_blur(&mut self, blur: f64) {
+        self.inner.get_context_2d().set_shadow_blur(blur);
+    }
+
+    #[napi]
+    pub fn set_shadow_offset_x(&mut self, ox: f64) {
+        self.inner.get_context_2d().set_shadow_offset(ox, 0.0);
+    }
+
+    #[napi]
+    pub fn set_shadow_offset_y(&mut self, oy: f64) {
+        self.inner.get_context_2d().set_shadow_offset(0.0, oy);
+    }
+
+    #[napi]
+    pub fn round_rect(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        rtl: f64,
+        rtr: f64,
+        rbr: f64,
+        rbl: f64,
+    ) -> Result<()> {
+        self.inner.get_context_2d().round_rect(x, y, w, h, rtl, rtr, rbr, rbl)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn ellipse(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        rotation: f64,
+        start_angle: f64,
+        end_angle: f64,
+        anticlockwise: bool,
+    ) -> Result<()> {
+        self.inner.get_context_2d().ellipse(cx, cy, rx, ry, rotation, start_angle, end_angle, anticlockwise)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn get_image_data(&mut self, sx: i32, sy: i32, sw: u32, sh: u32) -> Result<NativeImageData> {
+        let raw = self.inner.get_context_2d().get_image_data(sx, sy, sw, sh)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(NativeImageData {
+            width: sw,
+            height: sh,
+            data: Buffer::from(raw),
+        })
+    }
+
+    #[napi]
+    pub fn put_image_data(&mut self, data: Buffer, dx: i32, dy: i32, dw: u32, dh: u32) -> Result<()> {
+        self.inner.get_context_2d().put_image_data(data.as_ref(), dx, dy, dw, dh)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
     }
 
     #[napi]
