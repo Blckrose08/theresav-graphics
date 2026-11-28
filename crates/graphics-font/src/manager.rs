@@ -35,7 +35,6 @@ impl FontManager {
             if let Some(font) = lock.get(&clean) {
                 return Ok(Arc::clone(font));
             }
-            // Coba ambil font apa saja yang ada sebagai fallback
             if let Some(first) = lock.values().next() {
                 return Ok(Arc::clone(first));
             }

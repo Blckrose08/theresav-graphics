@@ -16,7 +16,6 @@ mod tests {
     fn test_animated_gif_encode_and_decode() {
         let ctx = EngineContext::new(SecurityProfile::Standard, None);
 
-        // Buat 2 frame animasi
         let mut f1_buf = PixelBuffer::new(10, 10, PixelFormat::Rgba8, ctx.memory_manager()).unwrap();
         f1_buf.set_pixel(0, 0, &[255, 0, 0, 255]).unwrap();
 

@@ -23,10 +23,14 @@ pub enum LineJoin {
 pub struct SoftwareRasterizer;
 
 impl SoftwareRasterizer {
-    #[inline]
+    #[inline(always)]
     fn blend_pixel(dst: &mut [u8], src: [u8; 4], alpha_mul: f32) {
         let src_a = (src[3] as f32 / 255.0) * alpha_mul;
         if src_a <= 0.0 {
+            return;
+        }
+        if src_a >= 0.999 {
+            dst.copy_from_slice(&src);
             return;
         }
 
@@ -37,9 +41,11 @@ impl SoftwareRasterizer {
 
         let out_a = src_a + dst_a * (1.0 - src_a);
         if out_a > 0.0 {
-            let r = (src[0] as f32 * src_a + dst_r * dst_a * (1.0 - src_a)) / out_a;
-            let g = (src[1] as f32 * src_a + dst_g * dst_a * (1.0 - src_a)) / out_a;
-            let b = (src[2] as f32 * src_a + dst_b * dst_a * (1.0 - src_a)) / out_a;
+            let inv_out_a = 1.0 / out_a;
+            let weight_dst = dst_a * (1.0 - src_a);
+            let r = (src[0] as f32 * src_a + dst_r * weight_dst) * inv_out_a;
+            let g = (src[1] as f32 * src_a + dst_g * weight_dst) * inv_out_a;
+            let b = (src[2] as f32 * src_a + dst_b * weight_dst) * inv_out_a;
 
             dst[0] = r.round().clamp(0.0, 255.0) as u8;
             dst[1] = g.round().clamp(0.0, 255.0) as u8;
@@ -48,7 +54,6 @@ impl SoftwareRasterizer {
         }
     }
 
-    /// Mengisi persegi panjang dengan brush dan transformasi
     #[allow(clippy::too_many_arguments)]
     pub fn fill_rect(
         buffer: &mut PixelBuffer,
@@ -65,7 +70,6 @@ impl SoftwareRasterizer {
         Self::fill_path(buffer, &path, brush, transform, alpha)
     }
 
-    /// Menggambar garis tepi persegi panjang
     #[allow(clippy::too_many_arguments)]
     pub fn stroke_rect(
         buffer: &mut PixelBuffer,
@@ -83,7 +87,6 @@ impl SoftwareRasterizer {
         Self::stroke_path(buffer, &path, line_width, LineCap::Butt, LineJoin::Miter, brush, transform, alpha)
     }
 
-    /// Membersihkan area persegi panjang menjadi transparan [0, 0, 0, 0]
     pub fn clear_rect(
         buffer: &mut PixelBuffer,
         x: f64,
@@ -100,19 +103,17 @@ impl SoftwareRasterizer {
         let start_y = (y.floor() as i32).clamp(0, bh);
         let end_y = ((y + h).ceil() as i32).clamp(0, bh);
 
+        if start_x >= end_x || start_y >= end_y {
+            return;
+        }
+
         for py in start_y..end_y {
             let row = buffer.row_mut(py as u32).unwrap();
             let (chunks, _) = row.as_chunks_mut::<4>();
-            for px in &mut chunks[start_x as usize..end_x as usize] {
-                px[0] = 0;
-                px[1] = 0;
-                px[2] = 0;
-                px[3] = 0;
-            }
+            chunks[start_x as usize..end_x as usize].fill([0, 0, 0, 0]);
         }
     }
 
-    /// Mengisi path tertutup menggunakan poligon scanline fill
     pub fn fill_path(
         buffer: &mut PixelBuffer,
         path: &Path2D,
@@ -133,13 +134,11 @@ impl SoftwareRasterizer {
                 continue;
             }
 
-            // Transformasi titik-titik subpath
             let transformed: Vec<(f64, f64)> = subpath
                 .iter()
                 .map(|&(px, py)| transform.transform_point(px, py))
                 .collect();
 
-            // Hitung bounding box
             let mut min_y = f64::MAX;
             let mut max_y = f64::MIN;
             for pt in &transformed {
@@ -150,7 +149,6 @@ impl SoftwareRasterizer {
             let start_scan_y = (min_y.floor() as i32).clamp(0, bh);
             let end_scan_y = (max_y.ceil() as i32).clamp(0, bh);
 
-            // Rasterisasi scanline
             for scan_y in start_scan_y..end_scan_y {
                 let y_f = scan_y as f64 + 0.5;
                 let mut intersections = Vec::new();
@@ -176,10 +174,27 @@ impl SoftwareRasterizer {
                 for pair in pairs {
                     let start_x = (pair[0].floor() as i32).clamp(0, bw);
                     let end_x = (pair[1].ceil() as i32).clamp(0, bw);
+                    if start_x >= end_x {
+                        continue;
+                    }
 
-                    for px in start_x..end_x {
-                        let color = brush.color_at(px as f64, scan_y as f64);
-                        Self::blend_pixel(&mut chunks[px as usize], color, alpha);
+                    match brush {
+                        Brush::Solid(color) => {
+                            if alpha >= 0.999 && color[3] == 255 {
+                                // Fast path: pure opaque solid fill (SIMD memset/fill)
+                                chunks[start_x as usize..end_x as usize].fill(*color);
+                            } else {
+                                for px in start_x..end_x {
+                                    Self::blend_pixel(&mut chunks[px as usize], *color, alpha);
+                                }
+                            }
+                        }
+                        _ => {
+                            for px in start_x..end_x {
+                                let color = brush.color_at(px as f64, scan_y as f64);
+                                Self::blend_pixel(&mut chunks[px as usize], color, alpha);
+                            }
+                        }
                     }
                 }
             }
@@ -188,7 +203,6 @@ impl SoftwareRasterizer {
         Ok(())
     }
 
-    /// Menggambar garis tepi (stroke) dari path
     #[allow(clippy::too_many_arguments)]
     pub fn stroke_path(
         buffer: &mut PixelBuffer,
@@ -212,13 +226,11 @@ impl SoftwareRasterizer {
                 continue;
             }
 
-            // Transformasi segmen garis
             let pts: Vec<(f64, f64)> = subpath
                 .iter()
                 .map(|&(x, y)| transform.transform_point(x, y))
                 .collect();
 
-            // Bangun outline segmen garis
             for i in 0..pts.len() - 1 {
                 let p1 = pts[i];
                 let p2 = pts[i + 1];

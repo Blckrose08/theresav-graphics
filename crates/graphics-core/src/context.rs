@@ -14,7 +14,6 @@ impl EngineContext {
     pub fn new(profile: SecurityProfile, custom_memory_limit: Option<u64>) -> Self {
         let mut limits = profile.default_limits();
         if let Some(custom_mem) = custom_memory_limit {
-            // Memory limit tidak boleh melebihi batas profil jika dalam profil Strict/Hardened
             if profile == SecurityProfile::Standard || custom_mem <= limits.max_memory_bytes {
                 limits.max_memory_bytes = custom_mem;
             }

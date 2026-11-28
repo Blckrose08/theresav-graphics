@@ -98,6 +98,16 @@ export class Image {
     return this;
   }
 
+  composite(overlay: Image, x: number = 0, y: number = 0, opacity: number = 1.0): this {
+    this._native.composite(overlay.native, x, y, opacity);
+    return this;
+  }
+
+  clone(): Image {
+    const nativeCloned = this._native.cloneImage();
+    return new Image(nativeCloned);
+  }
+
   async toBuffer(format: ImageFormat = "png", options?: EncodeOptions): Promise<Buffer> {
     return this._native.toBuffer(format, options?.quality);
   }

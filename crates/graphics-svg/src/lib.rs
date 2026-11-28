@@ -32,7 +32,6 @@ mod tests {
         assert_eq!(buf.width(), 100);
         assert_eq!(buf.height(), 100);
 
-        // Piksel di dalam rect (15, 15) harus berwarna biru
         let px_rect = buf.get_pixel(15, 15).unwrap();
         assert_eq!(px_rect, &[0, 0, 255, 255]);
     }

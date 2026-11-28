@@ -5,7 +5,6 @@ use crate::limits::SecurityLimits;
 pub struct SecurityValidator;
 
 impl SecurityValidator {
-    /// Memvalidasi bahwa sebuah path aman dan tidak melakukan traversal di luar batas dasar.
     pub fn validate_path(path: &Path, limits: &SecurityLimits, for_write: bool) -> Result<(), SecurityError> {
         let path_str = path.to_string_lossy();
 
@@ -40,7 +39,6 @@ impl SecurityValidator {
         Ok(())
     }
 
-    /// Memeriksa nilai koordinat numerik untuk Canvas agar bebas dari NaN dan Infinity.
     pub fn validate_finite(value: f64, context: &str) -> Result<(), SecurityError> {
         if value.is_finite() {
             Ok(())
@@ -51,7 +49,6 @@ impl SecurityValidator {
         }
     }
 
-    /// Validasi 6 nilai matriks affine 2D (a, b, c, d, e, f).
     pub fn validate_matrix(matrix: &[f64; 6]) -> Result<(), SecurityError> {
         for (idx, &val) in matrix.iter().enumerate() {
             if !val.is_finite() {
@@ -63,7 +60,6 @@ impl SecurityValidator {
         Ok(())
     }
 
-    /// Validasi magic bytes file citra untuk mencegah polyglot exploit.
     pub fn detect_format_magic_bytes(header: &[u8]) -> Option<&'static str> {
         if header.len() < 4 {
             return None;

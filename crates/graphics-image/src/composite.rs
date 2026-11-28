@@ -38,7 +38,6 @@ impl ImageCompositor {
         }
     }
 
-    /// Melakukan compositing overlay ke atas base PixelBuffer pada koordinat (dst_x, dst_y)
     pub fn composite(
         base: &mut PixelBuffer,
         overlay: &PixelBuffer,

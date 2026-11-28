@@ -31,7 +31,6 @@ mod tests {
         let p0 = buf.get_pixel(0, 0).unwrap();
         assert_eq!(p0, &[0, 0, 0, 0]);
 
-        // Set pixel (5, 5) ke warna merah RGBA [255, 0, 0, 255]
         buf.set_pixel(5, 5, &[255, 0, 0, 255]).unwrap();
         let p5 = buf.get_pixel(5, 5).unwrap();
         assert_eq!(p5, &[255, 0, 0, 255]);
@@ -41,7 +40,6 @@ mod tests {
         assert_eq!(row5.len(), 10 * 4);
         assert_eq!(&row5[5 * 4..5 * 4 + 4], &[255, 0, 0, 255]);
 
-        // Akses di luar batas harus mengembalikan OutOfBounds
         assert!(buf.get_pixel(10, 5).is_err());
         assert!(buf.get_pixel(5, 10).is_err());
     }
@@ -73,7 +71,6 @@ mod tests {
         let ctx = EngineContext::new(SecurityProfile::Standard, None);
         let mut buf = PixelBuffer::new(50, 50, PixelFormat::Rgba8, ctx.memory_manager()).unwrap();
 
-        // Mutasi paralel setiap baris dengan warna biru RGBA [0, 0, 255, 255]
         buf.par_for_each_row_mut(|_y, row| {
             let (chunks, _) = row.as_chunks_mut::<4>();
             for pixel in chunks {
@@ -84,7 +81,6 @@ mod tests {
             }
         });
 
-        // Verifikasi hasil dengan bytemuck cast ke array [u8; 4]
         let pixels: &[[u8; 4]] = buf.try_cast_pixels().unwrap();
         assert_eq!(pixels.len(), 50 * 50);
         assert_eq!(pixels[0], [0, 0, 255, 255]);

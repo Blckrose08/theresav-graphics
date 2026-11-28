@@ -11,7 +11,6 @@ use crate::metadata::ImageMetadata;
 pub struct UnifiedDecoder;
 
 impl UnifiedDecoder {
-    /// Membaca metadata header tanpa melakukan dekompresi penuh citra ke memori.
     pub fn read_metadata(data: &[u8], limits: &SecurityLimits) -> CodecResult<ImageMetadata> {
         let detected = ImageFormat::detect_from_bytes(data)
             .ok_or_else(|| CodecError::UnsupportedFormat("Magic bytes tidak dikenali".to_string()))?;
@@ -25,18 +24,15 @@ impl UnifiedDecoder {
             .into_dimensions()
             .map_err(|e| CodecError::CorruptedHeader(format!("Gagal membaca dimensi header: {}", e)))?;
 
-        // Validasi dimensi terhadap batas keamanan
         limits.validate_dimensions(width, height)?;
 
         Ok(ImageMetadata::new(width, height, detected))
     }
 
-    /// Melakukan decode citra secara aman dengan proteksi dekompresi bom dan akuntansi memori terpusat.
     pub fn decode(data: &[u8], context: &EngineContext) -> CodecResult<(PixelBuffer, ImageMetadata)> {
         let metadata = Self::read_metadata(data, context.security_limits())?;
         let (width, height) = (metadata.width, metadata.height);
 
-        // Validasi kebutuhan alokasi memori sebelum dekompresi
         let (_stride, total_size) = BufferLayout::validate_and_calculate_size(
             width,
             height,
@@ -77,7 +73,6 @@ impl UnifiedDecoder {
             });
         }
 
-        // Salin data piksel RGBA8 ke buffer terkelola
         pixel_buffer.as_mut_slice().copy_from_slice(raw_pixels);
 
         Ok((pixel_buffer, metadata))

@@ -73,7 +73,6 @@ mod tests {
 
         img.grayscale();
         let gray_val = img.buffer().get_pixel(0, 0).unwrap()[0];
-        // R, G, B harus bernilai identik setelah grayscale
         assert_eq!(img.buffer().get_pixel(0, 0).unwrap()[1], gray_val);
         assert_eq!(img.buffer().get_pixel(0, 0).unwrap()[2], gray_val);
 
@@ -91,7 +90,6 @@ mod tests {
         let ctx = EngineContext::new(SecurityProfile::Standard, None);
         let mut img = Image::new(20, 20, ctx).unwrap();
 
-        // Buat pola kontras
         for y in 5..15 {
             for x in 5..15 {
                 img.buffer_mut().set_pixel(x, y, &[255, 255, 255, 255]).unwrap();

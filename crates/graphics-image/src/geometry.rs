@@ -6,7 +6,6 @@ use crate::error::{ImageProcessingError, ImageResult};
 pub struct ImageGeometry;
 
 impl ImageGeometry {
-    /// Memotong area citra tertentu (crop / extract)
     pub fn crop(
         src: &PixelBuffer,
         x: u32,
@@ -49,7 +48,6 @@ impl ImageGeometry {
         Ok(dst)
     }
 
-    /// Membalik citra secara vertikal (flip)
     pub fn flip(buffer: &mut PixelBuffer) {
         let h = buffer.height();
         let half_h = h / 2;
@@ -58,7 +56,6 @@ impl ImageGeometry {
             let opp_y = h - 1 - y;
             let row_bytes = buffer.width() as usize * buffer.format().bytes_per_pixel();
 
-            // Lakukan swap baris dengan copy sementara
             let mut tmp = vec![0u8; row_bytes];
             tmp.copy_from_slice(buffer.row(y).unwrap());
 
@@ -68,7 +65,6 @@ impl ImageGeometry {
         }
     }
 
-    /// Membalik citra secara horizontal (flop)
     pub fn flop(buffer: &mut PixelBuffer) {
         let bpp = buffer.format().bytes_per_pixel();
         buffer.par_for_each_row_mut(|_y, row| {
@@ -85,7 +81,6 @@ impl ImageGeometry {
         });
     }
 
-    /// Memutar citra 90 derajat searah jarum jam
     pub fn rotate90(src: &PixelBuffer, memory: &Arc<MemoryManager>) -> ImageResult<PixelBuffer> {
         let sw = src.width();
         let sh = src.height();
@@ -93,7 +88,6 @@ impl ImageGeometry {
         let bpp = src.format().bytes_per_pixel();
 
         dst.par_for_each_row_mut(|dy, dst_row| {
-            // dy di dst berkorespondensi dengan x di src
             let sx = dy;
             for (dx, chunk) in dst_row.chunks_exact_mut(bpp).enumerate() {
                 let sy = sh - 1 - dx as u32;
@@ -105,7 +99,6 @@ impl ImageGeometry {
         Ok(dst)
     }
 
-    /// Memutar citra 180 derajat
     pub fn rotate180(src: &PixelBuffer, memory: &Arc<MemoryManager>) -> ImageResult<PixelBuffer> {
         let mut dst = src.clone_in(memory)?;
         Self::flip(&mut dst);
@@ -113,7 +106,6 @@ impl ImageGeometry {
         Ok(dst)
     }
 
-    /// Memutar citra 270 derajat searah jarum jam
     pub fn rotate270(src: &PixelBuffer, memory: &Arc<MemoryManager>) -> ImageResult<PixelBuffer> {
         let sw = src.width();
         let sh = src.height();

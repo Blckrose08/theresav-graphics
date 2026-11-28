@@ -4,7 +4,6 @@ use graphics_security::SecurityLimits;
 pub struct BufferLayout;
 
 impl BufferLayout {
-    /// Menghitung stride baris dengan alignment (biasanya 1 atau 4 byte alignment)
     pub fn calculate_stride(width: u32, bytes_per_pixel: usize, alignment: usize) -> Result<usize, MemoryError> {
         if bytes_per_pixel == 0 {
             return Err(MemoryError::CalculationOverflow);
@@ -29,14 +28,12 @@ impl BufferLayout {
         }
     }
 
-    /// Menghitung total ukuran buffer yang dibutuhkan dari stride dan tinggi gambar
     pub fn calculate_buffer_size(stride: usize, height: u32) -> Result<usize, MemoryError> {
         stride
             .checked_mul(height as usize)
             .ok_or(MemoryError::CalculationOverflow)
     }
 
-    /// Validasi dimensi terhadap SecurityLimits dan hitung ukuran total yang aman
     pub fn validate_and_calculate_size(
         width: u32,
         height: u32,

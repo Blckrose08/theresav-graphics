@@ -27,7 +27,6 @@ mod tests {
         // Alokasi melebihi sisa kuota harus gagal
         assert!(manager.allocate(600 * 1024).is_err());
 
-        // Alokasi kedua yang muat
         let buf2 = manager.allocate(400 * 1024).expect("Alokasi 400KB berhasil");
         assert_eq!(manager.allocated_bytes(), 900 * 1024);
 
@@ -51,7 +50,6 @@ mod tests {
         let overflow = BufferLayout::calculate_stride(u32::MAX, usize::MAX / 2, 4);
         assert!(overflow.is_err());
 
-        // Validasi dengan limits
         let limits = SecurityProfile::Strict.default_limits();
         let valid = BufferLayout::validate_and_calculate_size(1000, 1000, 4, 1, Some(&limits));
         assert!(valid.is_ok());

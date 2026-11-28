@@ -1,6 +1,6 @@
 {
   "name": "@theresav/graphics",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "type": "module",
   "description": "Unified high-performance 2D graphics engine in Rust for Node.js and Bun",
   "main": "./dist/index.js",
@@ -13,14 +13,38 @@
       "require": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Blckrose08/theresav-graphics.git"
+  },
+  "keywords": [
+    "graphics",
+    "image",
+    "canvas",
+    "image-processing",
+    "rust",
+    "sharp",
+    "jimp",
+    "node-canvas",
+    "bun"
+  ],
+  "author": "TheresaV Graphics Team",
+  "license": "MIT OR Apache-2.0",
   "scripts": {
     "build": "bun x tsc"
   },
   "files": [
     "dist",
-    "theresav_graphics.node"
+    "theresav_graphics.node",
+    "README.md"
   ],
   "devDependencies": {
-    "@types/node": "^26.6.11"
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^26.6.11",
+    "jimp": "^2.2.1",
+    "sharp": "^0.35.5"
   }
 }

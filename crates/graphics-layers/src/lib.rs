@@ -18,7 +18,6 @@ mod tests {
         let ctx = EngineContext::new(SecurityProfile::Standard, None);
         let mut stack = LayerStack::new(50, 50, ctx).unwrap();
 
-        // Buat layer 1 (Background biru)
         let l1 = stack.create_layer(50, 50, "Background").unwrap();
         let layer1 = stack.get_layer_mut(l1).unwrap();
         for y in 0..50 {
@@ -27,7 +26,6 @@ mod tests {
             }
         }
 
-        // Buat layer 2 (Overlay merah di tengah dengan opacity 50%)
         let l2 = stack.create_layer(20, 20, "Overlay").unwrap();
         stack.move_layer(l2, 15, 15).unwrap();
         stack.set_opacity(l2, 0.5).unwrap();
@@ -40,7 +38,6 @@ mod tests {
             }
         }
 
-        // Flatten seluruh stack
         let final_buf = stack.flatten().expect("Flatten layer stack sukses");
 
         // Di luar overlay (0, 0) tetap biru murni [0, 0, 255, 255]

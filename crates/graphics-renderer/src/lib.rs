@@ -57,7 +57,6 @@ mod tests {
             1.0,
         ).unwrap();
 
-        // Titik (15, 15) di dalam kotak harus berwarna merah
         assert_eq!(buf.get_pixel(15, 15).unwrap(), &[255, 0, 0, 255]);
         // Titik (5, 5) di luar kotak harus transparan
         assert_eq!(buf.get_pixel(5, 5).unwrap(), &[0, 0, 0, 0]);

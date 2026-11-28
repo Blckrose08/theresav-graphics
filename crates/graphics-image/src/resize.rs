@@ -75,6 +75,28 @@ impl ImageResizer {
         let x_scale = if dw > 1 { (sw - 1) as f32 / (dw - 1) as f32 } else { 0.0 };
         let y_scale = if dh > 1 { (sh - 1) as f32 / (dh - 1) as f32 } else { 0.0 };
 
+        struct XSample {
+            off0: usize,
+            off1: usize,
+            wx0: f32,
+            wx1: f32,
+        }
+
+        let mut x_samples = Vec::with_capacity(dw as usize);
+        for x in 0..dw {
+            let src_xf = x as f32 * x_scale;
+            let x0 = src_xf.floor() as u32;
+            let x1 = (x0 + 1).min(sw - 1);
+            let wx1 = src_xf - x0 as f32;
+            let wx0 = 1.0 - wx1;
+            x_samples.push(XSample {
+                off0: x0 as usize * 4,
+                off1: x1 as usize * 4,
+                wx0,
+                wx1,
+            });
+        }
+
         dst.par_for_each_row_mut(|y, row| {
             let src_yf = y as f32 * y_scale;
             let y0 = src_yf.floor() as u32;
@@ -86,27 +108,21 @@ impl ImageResizer {
             let row1 = src.row(y1).unwrap();
 
             let (chunks, _) = row.as_chunks_mut::<4>();
-            for (x, dst_px) in chunks.iter_mut().enumerate() {
-                let src_xf = x as f32 * x_scale;
-                let x0 = src_xf.floor() as u32;
-                let x1 = (x0 + 1).min(sw - 1);
-                let wx1 = src_xf - x0 as f32;
-                let wx0 = 1.0 - wx1;
-
-                let off00 = x0 as usize * 4;
-                let off10 = x1 as usize * 4;
+            for (dst_px, sample) in chunks.iter_mut().zip(x_samples.iter()) {
+                let off0 = sample.off0;
+                let off1 = sample.off1;
+                let wx0 = sample.wx0;
+                let wx1 = sample.wx1;
 
                 for c in 0..4 {
-                    let p00 = row0[off00 + c] as f32;
-                    let p10 = row0[off10 + c] as f32;
-                    let p01 = row1[off00 + c] as f32;
-                    let p11 = row1[off10 + c] as f32;
+                    let p00 = row0[off0 + c] as f32;
+                    let p10 = row1[off0 + c] as f32;
+                    let p01 = row0[off1 + c] as f32;
+                    let p11 = row1[off1 + c] as f32;
 
-                    let top = p00 * wx0 + p10 * wx1;
-                    let bot = p01 * wx0 + p11 * wx1;
-                    let val = (top * wy0 + bot * wy1).round().clamp(0.0, 255.0) as u8;
-
-                    dst_px[c] = val;
+                    let top = p00 * wx0 + p01 * wx1;
+                    let bot = p10 * wx0 + p11 * wx1;
+                    dst_px[c] = (top * wy0 + bot * wy1).round().clamp(0.0, 255.0) as u8;
                 }
             }
         });
@@ -120,8 +136,8 @@ impl ImageResizer {
             return 0.0;
         }
         let pi_x = std::f32::consts::PI * x;
-        let pi_x_over_3 = pi_x / 3.0;
-        (pi_x.sin() / pi_x) * (pi_x_over_3.sin() / pi_x_over_3)
+        let pi_x_over_a = pi_x / 3.0;
+        (pi_x.sin() / pi_x) * (pi_x_over_a.sin() / pi_x_over_a)
     }
 
     fn resize_lanczos3(src: &PixelBuffer, dst: &mut PixelBuffer) {
@@ -133,47 +149,47 @@ impl ImageResizer {
         let x_scale = sw as f32 / dw as f32;
         let y_scale = sh as f32 / dh as f32;
 
+        let a = 3i32;
+
         dst.par_for_each_row_mut(|y, row| {
             let center_y = (y as f32 + 0.5) * y_scale - 0.5;
-            let (chunks, _) = row.as_chunks_mut::<4>();
+            let start_y = (center_y.floor() as i32 - a + 1).max(0);
+            let end_y = (center_y.floor() as i32 + a).min(sh as i32 - 1);
 
+            let (chunks, _) = row.as_chunks_mut::<4>();
             for (x, dst_px) in chunks.iter_mut().enumerate() {
                 let center_x = (x as f32 + 0.5) * x_scale - 0.5;
+                let start_x = (center_x.floor() as i32 - a + 1).max(0);
+                let end_x = (center_x.floor() as i32 + a).min(sw as i32 - 1);
 
-                let mut accum = [0.0f32; 4];
-                let mut weight_sum = 0.0f32;
+                let mut total_weight = 0.0f32;
+                let mut acc = [0.0f32; 4];
 
-                let y_min = ((center_y - 3.0).floor() as i32).max(0);
-                let y_max = ((center_y + 3.0).ceil() as i32).min(sh as i32 - 1);
-
-                let x_min = ((center_x - 3.0).floor() as i32).max(0);
-                let x_max = ((center_x + 3.0).ceil() as i32).min(sw as i32 - 1);
-
-                for py in y_min..=y_max {
-                    let wy = Self::lanczos_kernel(center_y - py as f32);
+                for sy in start_y..=end_y {
+                    let wy = Self::lanczos_kernel(center_y - sy as f32);
                     if wy == 0.0 {
                         continue;
                     }
-                    let src_row = src.row(py as u32).unwrap();
+                    let src_row = src.row(sy as u32).unwrap();
 
-                    for px in x_min..=x_max {
-                        let wx = Self::lanczos_kernel(center_x - px as f32);
+                    for sx in start_x..=end_x {
+                        let wx = Self::lanczos_kernel(center_x - sx as f32);
                         let w = wx * wy;
                         if w == 0.0 {
                             continue;
                         }
 
-                        let off = px as usize * 4;
+                        let off = sx as usize * 4;
                         for c in 0..4 {
-                            accum[c] += src_row[off + c] as f32 * w;
+                            acc[c] += src_row[off + c] as f32 * w;
                         }
-                        weight_sum += w;
+                        total_weight += w;
                     }
                 }
 
-                if weight_sum > 0.0 {
+                if total_weight > 0.0 {
                     for c in 0..4 {
-                        dst_px[c] = (accum[c] / weight_sum).round().clamp(0.0, 255.0) as u8;
+                        dst_px[c] = (acc[c] / total_weight).round().clamp(0.0, 255.0) as u8;
                     }
                 }
             }

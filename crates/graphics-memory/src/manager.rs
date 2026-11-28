@@ -72,7 +72,6 @@ impl MemoryManager {
         let size_u64 = size as u64;
         self.try_reserve(size_u64)?;
 
-        // Gunakan alokasi zeroed untuk mencegah uninitialized memory leakage
         let mut vec = Vec::new();
         if vec.try_reserve_exact(size).is_err() {
             self.release(size_u64);

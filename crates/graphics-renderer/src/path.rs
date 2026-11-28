@@ -134,7 +134,6 @@ impl Path2D {
         Ok(())
     }
 
-    /// Melakukan flattening path menjadi daftar sub-poligon garis (polylines)
     pub fn flatten(&self, tolerance: f64) -> Vec<Vec<(f64, f64)>> {
         let tol = tolerance.max(0.1);
         let mut subpaths = Vec::new();

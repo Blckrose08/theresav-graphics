@@ -26,7 +26,6 @@ mod tests {
 
         assert_eq!(font.name(), "FreeMono");
 
-        // Rasterisasi karakter 'A' pada ukuran 24px
         let (metrics, bitmap) = font.rasterize('A', 24.0);
         assert!(metrics.width > 0);
         assert!(metrics.height > 0);

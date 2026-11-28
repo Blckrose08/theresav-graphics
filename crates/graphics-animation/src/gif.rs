@@ -8,7 +8,6 @@ use crate::frame::AnimationFrame;
 pub struct AnimatedGif;
 
 impl AnimatedGif {
-    /// Melakukan decode seluruh frame GIF animasi secara aman dengan penegakan kuota frame keamanan
     pub fn decode_frames(data: &[u8], context: &EngineContext) -> AnimationResult<Vec<AnimationFrame>> {
         let cursor = Cursor::new(data);
         let decoder = GifDecoder::new(cursor).map_err(|e| AnimationError::GifCodecFailed(e.to_string()))?;
@@ -45,7 +44,6 @@ impl AnimatedGif {
         Ok(animation_frames)
     }
 
-    /// Melakukan encode kumpulan AnimationFrame ke format GIF animasi biner
     pub fn encode_frames(frames: &[AnimationFrame]) -> AnimationResult<Vec<u8>> {
         if frames.is_empty() {
             return Err(AnimationError::EmptyAnimation);

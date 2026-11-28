@@ -146,14 +146,12 @@ impl<'a> CanvasRenderingContext2D<'a> {
 
         let (metrics, glyphs) = TextLayout::layout_glyphs(&font, text, state.font_size);
 
-        // Koreksi alignment
         let x_offset = match state.text_align {
             TextAlign::Left => 0.0,
             TextAlign::Center => -metrics.width * 0.5,
             TextAlign::Right => -metrics.width,
         };
 
-        // Koreksi baseline
         let y_offset = match state.text_baseline {
             TextBaseline::Top => metrics.ascent,
             TextBaseline::Middle => metrics.ascent * 0.5,

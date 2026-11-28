@@ -40,7 +40,6 @@ impl AlphaMask {
         self.buffer.height()
     }
 
-    /// Menerapkan mask ke target PixelBuffer
     pub fn apply(&self, target: &mut PixelBuffer) -> MaskResult<()> {
         let mw = self.buffer.width();
         let mh = self.buffer.height();

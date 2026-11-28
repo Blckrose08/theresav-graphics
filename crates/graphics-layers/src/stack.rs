@@ -120,7 +120,6 @@ impl LayerStack {
             .ok_or(LayerError::LayerNotFound(id))
     }
 
-    /// Meratakan seluruh layer menjadi satu PixelBuffer terpadu
     pub fn flatten(&self) -> LayerResult<PixelBuffer> {
         let mut base = PixelBuffer::new(self.width, self.height, PixelFormat::Rgba8, self.context.memory_manager())?;
 

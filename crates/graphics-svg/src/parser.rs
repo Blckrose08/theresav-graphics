@@ -31,7 +31,6 @@ impl SvgParser {
             return Err(SvgError::InvalidRootElement);
         }
 
-        // Cek kedalaman rekursi nesting
         Self::check_nesting(&root, 1, limits.max_svg_nesting)?;
 
         // Ambil dimensi SVG
@@ -53,7 +52,6 @@ impl SvgParser {
 
             let tag = node.tag_name().name();
 
-            // Proteksi keamanan ketat: cegah script, foreignObject, dan event handlers
             if tag == "script" || tag == "foreignObject" {
                 return Err(SvgError::ForbiddenContent(format!("Tag <{}> dilarang pada mode aman", tag)));
             }
@@ -141,7 +139,6 @@ impl SvgParser {
             _ => return Ok(None),
         }
 
-        // Parsing atribut warna & gaya
         let fill = if let Some(f) = node.attribute("fill") {
             if f.eq_ignore_ascii_case("none") {
                 None
@@ -180,7 +177,6 @@ impl SvgParser {
         }))
     }
 
-    /// Parser path data SVG ("M 10 10 L 20 20 Z")
     fn parse_svg_path_data(d: &str, path: &mut Path2D, limits: &SecurityLimits) -> SvgResult<()> {
         let tokens: Vec<&str> = d.split(|c: char| c.is_whitespace() || c == ',')
             .filter(|s| !s.is_empty())

@@ -18,7 +18,6 @@ mod tests {
         target.set_pixel(0, 0, &[255, 0, 0, 255]).unwrap();
 
         let mut mask_buf = PixelBuffer::new(10, 10, PixelFormat::Rgba8, ctx.memory_manager()).unwrap();
-        // Mask: alpha 128 (50% transparansi)
         mask_buf.set_pixel(0, 0, &[0, 0, 0, 128]).unwrap();
 
         let mask = AlphaMask::new(mask_buf, MaskType::Alpha, false);

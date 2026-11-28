@@ -34,7 +34,6 @@ mod tests {
         let ctx = EngineContext::new(SecurityProfile::Standard, None);
         let mut buf = PixelBuffer::new(4, 4, PixelFormat::Rgba8, ctx.memory_manager()).unwrap();
 
-        // Isi pixel dengan pola warna
         buf.set_pixel(0, 0, &[255, 0, 0, 255]).unwrap();
         buf.set_pixel(1, 1, &[0, 255, 0, 255]).unwrap();
         buf.set_pixel(2, 2, &[0, 0, 255, 255]).unwrap();
@@ -64,7 +63,6 @@ mod tests {
         let ctx = EngineContext::new(SecurityProfile::Standard, None);
         let mut buf = PixelBuffer::new(8, 8, PixelFormat::Rgba8, ctx.memory_manager()).unwrap();
 
-        // Beri warna latar putih penuh
         for y in 0..8 {
             for x in 0..8 {
                 buf.set_pixel(x, y, &[255, 255, 255, 255]).unwrap();
@@ -107,10 +105,8 @@ mod tests {
 
     #[test]
     fn test_security_limits_rejects_decompression_bomb() {
-        // Buat konteks dengan profil Hardened (maks 4096x4096px, 16 Megapiksel)
         let ctx = EngineContext::new(SecurityProfile::Hardened, None);
 
-        // Uji coba data palsu dengan dimensi besar atau korup
         let invalid_header = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0];
         let res = UnifiedDecoder::decode(&invalid_header, &ctx);
         assert!(res.is_err());

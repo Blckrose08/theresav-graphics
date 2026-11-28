@@ -4,7 +4,7 @@ use napi_derive::napi;
 use graphics_core::{EngineContext, PixelBuffer};
 use graphics_security::SecurityProfile;
 use graphics_codec::{EncodeOptions, ImageFormat, UnifiedEncoder};
-use graphics_image::{Image, ResizeFilter};
+use graphics_image::{BlendMode, Image, ResizeFilter};
 use graphics_canvas::Canvas;
 use graphics_svg::{SvgParser, SvgRenderer};
 use graphics_layers::LayerStack;
@@ -162,6 +162,21 @@ impl NativeImage {
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
         self.inner = sharpened;
         Ok(())
+    }
+
+    #[napi]
+    pub fn composite(&mut self, overlay: &NativeImage, x: i32, y: i32, opacity: Option<f64>) -> Result<()> {
+        let op = opacity.unwrap_or(1.0) as f32;
+        self.inner.composite(overlay.inner.buffer(), x, y, BlendMode::Normal, op);
+        Ok(())
+    }
+
+    #[napi]
+    pub fn clone_image(&self) -> Result<NativeImage> {
+        let cloned_buf = self.inner.buffer().clone_in(self.inner.context().memory_manager())
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let cloned_img = Image::from_buffer(cloned_buf, self.inner.context().clone());
+        Ok(NativeImage { inner: cloned_img })
     }
 
     #[napi]

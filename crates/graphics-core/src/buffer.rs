@@ -17,7 +17,6 @@ pub struct PixelBuffer {
 }
 
 impl PixelBuffer {
-    /// Membuat `PixelBuffer` baru dengan buffer nol (zero-initialized) melalui `MemoryManager`.
     pub fn new(
         width: u32,
         height: u32,
@@ -43,7 +42,6 @@ impl PixelBuffer {
         })
     }
 
-    /// Membuat `PixelBuffer` dari buffer yang telah dialokasikan sebelumnya.
     pub fn from_managed_buffer(
         width: u32,
         height: u32,
@@ -202,7 +200,6 @@ impl PixelBuffer {
         Ok(&mut self.data[start..start + row_bytes])
     }
 
-    /// Paralel mutasi baris citra menggunakan Rayon untuk throughput tinggi
     pub fn par_for_each_row_mut<F>(&mut self, f: F)
     where
         F: Fn(u32, &mut [u8]) + Sync + Send,

@@ -4,6 +4,7 @@ use image::codecs::bmp::BmpEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::codecs::tiff::TiffEncoder;
+use image::codecs::webp::WebPEncoder;
 use graphics_core::{PixelBuffer, PixelFormat};
 
 use crate::error::{CodecError, CodecResult};
@@ -43,7 +44,6 @@ impl UnifiedEncoder {
             }
             ImageFormat::Jpeg => {
                 let quality = options.quality.clamp(1, 100);
-                // JPEG tidak mendukung channel alpha (RGBA8), konversi ke RGB8 dengan matte putih
                 let pixel_count = (width as usize)
                     .checked_mul(height as usize)
                     .ok_or(graphics_memory::MemoryError::CalculationOverflow)?;
@@ -65,7 +65,6 @@ impl UnifiedEncoder {
                         rgb_data.push(255);
                         rgb_data.push(255);
                     } else {
-                        // Blend dengan warna putih latar: out = (src * a + 255 * (255 - a)) / 255
                         let inv_a = 255 - a;
                         let out_r = ((r * a + 255 * inv_a + 127) / 255) as u8;
                         let out_g = ((g * a + 255 * inv_a + 127) / 255) as u8;
@@ -99,6 +98,15 @@ impl UnifiedEncoder {
                     .write_image(data, width, height, ExtendedColorType::Rgba8)
                     .map_err(|e| CodecError::EncodeFailed {
                         format: "TIFF".to_string(),
+                        details: e.to_string(),
+                    })?;
+            }
+            ImageFormat::Webp => {
+                let encoder = WebPEncoder::new_lossless(&mut output);
+                encoder
+                    .encode(data, width, height, ExtendedColorType::Rgba8)
+                    .map_err(|e| CodecError::EncodeFailed {
+                        format: "WebP".to_string(),
                         details: e.to_string(),
                     })?;
             }
