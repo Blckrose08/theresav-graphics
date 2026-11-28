@@ -232,6 +232,19 @@ impl NativeCanvasGradient {
     }
 }
 
+#[napi(object)]
+pub struct NativeTextMetrics {
+    pub width: f64,
+    pub actual_bounding_box_left: f64,
+    pub actual_bounding_box_right: f64,
+    pub actual_bounding_box_ascent: f64,
+    pub actual_bounding_box_descent: f64,
+    pub em_height_ascent: f64,
+    pub em_height_descent: f64,
+    pub font_bounding_box_ascent: f64,
+    pub font_bounding_box_descent: f64,
+}
+
 #[napi]
 pub struct NativeCanvas {
     inner: Canvas,
@@ -393,9 +406,51 @@ impl NativeCanvas {
     }
 
     #[napi]
-    pub fn draw_image(&mut self, image: &NativeImage, dx: f64, dy: f64) -> Result<()> {
-        self.inner.get_context_2d().draw_image(image.inner.buffer(), dx, dy)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    pub fn draw_image(
+        &mut self,
+        image: &NativeImage,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        dx: f64,
+        dy: f64,
+        dw: f64,
+        dh: f64,
+    ) -> Result<()> {
+        self.inner.get_context_2d().draw_image(
+            image.inner.buffer(),
+            sx, sy, sw, sh,
+            dx, dy, dw, dh,
+        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn set_text_align(&mut self, align: String) {
+        self.inner.get_context_2d().set_text_align_str(&align);
+    }
+
+    #[napi]
+    pub fn set_text_baseline(&mut self, baseline: String) {
+        self.inner.get_context_2d().set_text_baseline_str(&baseline);
+    }
+
+    #[napi]
+    pub fn measure_text(&mut self, text: String) -> Result<NativeTextMetrics> {
+        let metrics = self.inner.get_context_2d().measure_text(&text)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(NativeTextMetrics {
+            width: metrics.width,
+            actual_bounding_box_left: 0.0,
+            actual_bounding_box_right: metrics.width,
+            actual_bounding_box_ascent: metrics.ascent,
+            actual_bounding_box_descent: metrics.descent,
+            em_height_ascent: metrics.ascent,
+            em_height_descent: metrics.descent,
+            font_bounding_box_ascent: metrics.ascent,
+            font_bounding_box_descent: metrics.descent,
+        })
     }
 
     #[napi]

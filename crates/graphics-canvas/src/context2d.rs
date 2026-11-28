@@ -2,7 +2,7 @@ use std::sync::Arc;
 use graphics_core::PixelBuffer;
 use graphics_font::{FontManager, TextLayout, TextMetrics};
 use graphics_renderer::{Path2D, SoftwareRasterizer, Transform2D};
-use crate::error::{CanvasError, CanvasResult};
+use crate::error::CanvasResult;
 use crate::state::{CanvasStateStack, TextAlign, TextBaseline};
 use crate::style::{CanvasGradient, CanvasStyle};
 
@@ -114,15 +114,15 @@ impl<'a> CanvasRenderingContext2D<'a> {
 
     // 4. Text & Font API
     pub fn set_font(&mut self, font_str: &str) {
-        // Simple CSS font string parser: "24px Arial" or "bold 16px Roboto"
         let parts: Vec<&str> = font_str.split_whitespace().collect();
         for part in &parts {
-            if part.ends_with("px") {
-                if let Ok(size) = part.trim_end_matches("px").parse::<f32>() {
+            let clean = part.trim_matches(|c| c == '\'' || c == '"');
+            if clean.ends_with("px") {
+                if let Ok(size) = clean.trim_end_matches("px").parse::<f32>() {
                     self.states.current_mut().font_size = size;
                 }
-            } else if !part.eq_ignore_ascii_case("bold") && !part.eq_ignore_ascii_case("italic") {
-                self.states.current_mut().font_family = part.to_string();
+            } else if !clean.eq_ignore_ascii_case("bold") && !clean.eq_ignore_ascii_case("italic") {
+                self.states.current_mut().font_family = clean.to_string();
             }
         }
     }
@@ -131,14 +131,43 @@ impl<'a> CanvasRenderingContext2D<'a> {
         self.states.current_mut().text_align = align;
     }
 
+    pub fn set_text_align_str(&mut self, align: &str) {
+        match align.trim().to_lowercase().as_str() {
+            "center" => self.set_text_align(TextAlign::Center),
+            "right" | "end" => self.set_text_align(TextAlign::Right),
+            _ => self.set_text_align(TextAlign::Left),
+        }
+    }
+
     pub fn set_text_baseline(&mut self, baseline: TextBaseline) {
         self.states.current_mut().text_baseline = baseline;
     }
 
+    pub fn set_text_baseline_str(&mut self, baseline: &str) {
+        match baseline.trim().to_lowercase().as_str() {
+            "top" | "hanging" => self.set_text_baseline(TextBaseline::Top),
+            "middle" => self.set_text_baseline(TextBaseline::Middle),
+            "bottom" | "ideographic" => self.set_text_baseline(TextBaseline::Bottom),
+            _ => self.set_text_baseline(TextBaseline::Alphabetic),
+        }
+    }
+
     pub fn measure_text(&self, text: &str) -> CanvasResult<TextMetrics> {
         let state = self.states.current();
-        let font = self.font_manager.get(&state.font_family)
-            .map_err(|e| CanvasError::InvalidColor(format!("Font error: {}", e)))?;
+        let font = match self.font_manager.get(&state.font_family) {
+            Ok(f) => f,
+            Err(_) => {
+                let w = text.len() as f64 * (state.font_size as f64 * 0.6);
+                let a = state.font_size as f64 * 0.8;
+                let d = state.font_size as f64 * 0.2;
+                return Ok(TextMetrics {
+                    width: w,
+                    ascent: a,
+                    descent: d,
+                    height: a + d,
+                });
+            }
+        };
         Ok(TextLayout::measure_text(&font, text, state.font_size))
     }
 
@@ -345,9 +374,19 @@ impl<'a> CanvasRenderingContext2D<'a> {
         Ok(())
     }
 
-    pub fn draw_image(&mut self, image: &PixelBuffer, dx: f64, dy: f64) -> CanvasResult<()> {
+    pub fn draw_image(
+        &mut self,
+        image: &PixelBuffer,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        dx: f64,
+        dy: f64,
+        dw: f64,
+        dh: f64,
+    ) -> CanvasResult<()> {
         let state = self.states.current();
-        let (tx, ty) = state.transform.transform_point(dx, dy);
         let alpha = state.global_alpha;
 
         let bw = self.buffer.width() as i32;
@@ -355,20 +394,35 @@ impl<'a> CanvasRenderingContext2D<'a> {
         let iw = image.width() as i32;
         let ih = image.height() as i32;
 
-        let start_x = (tx.round() as i32).max(0);
-        let end_x = (start_x + iw).min(bw);
-        let start_y = (ty.round() as i32).max(0);
-        let end_y = (start_y + ih).min(bh);
+        if dw <= 0.0 || dh <= 0.0 || sw <= 0.0 || sh <= 0.0 {
+            return Ok(());
+        }
 
-        for y in start_y..end_y {
-            let iy = (y - start_y) as u32;
-            let img_row = image.row(iy)?;
+        let start_dst_x = (dx.round() as i32).max(0);
+        let end_dst_x = ((dx + dw).round() as i32).min(bw);
+        let start_dst_y = (dy.round() as i32).max(0);
+        let end_dst_y = ((dy + dh).round() as i32).min(bh);
+
+        let scale_x = sw / dw;
+        let scale_y = sh / dh;
+
+        for y in start_dst_y..end_dst_y {
             let buf_row = self.buffer.row_mut(y as u32)?;
             let (chunks, _) = buf_row.as_chunks_mut::<4>();
 
-            for x in start_x..end_x {
-                let ix = (x - start_x) as usize;
-                let i_off = ix * 4;
+            let src_y = (sy + (y as f64 - dy) * scale_y).floor() as i32;
+            if src_y < 0 || src_y >= ih {
+                continue;
+            }
+            let img_row = image.row(src_y as u32)?;
+
+            for x in start_dst_x..end_dst_x {
+                let src_x = (sx + (x as f64 - dx) * scale_x).floor() as i32;
+                if src_x < 0 || src_x >= iw {
+                    continue;
+                }
+
+                let i_off = src_x as usize * 4;
                 let src_a = (img_row[i_off + 3] as f32 / 255.0) * alpha;
                 if src_a <= 0.0 {
                     continue;

@@ -65,6 +65,18 @@ export class CanvasRenderingContext2D {
     this._canvas.native.setFont(fontStr);
   }
 
+  set textAlign(align: string) {
+    this._canvas.native.setTextAlign(align);
+  }
+
+  set textBaseline(baseline: string) {
+    this._canvas.native.setTextBaseline(baseline);
+  }
+
+  measureText(text: string): { width: number; [key: string]: number } {
+    return this._canvas.native.measureText(text);
+  }
+
   fillRect(x: number, y: number, w: number, h: number): void {
     this._canvas.native.fillRect(x, y, w, h);
   }
@@ -128,8 +140,27 @@ export class CanvasRenderingContext2D {
     this._canvas.native.fillText(text, x, y);
   }
 
-  drawImage(image: Image, dx: number, dy: number): void {
-    this._canvas.native.drawImage(image.native, dx, dy);
+  drawImage(
+    image: Image,
+    arg1: number,
+    arg2: number,
+    arg3?: number,
+    arg4?: number,
+    arg5?: number,
+    arg6?: number,
+    arg7?: number,
+    arg8?: number
+  ): void {
+    const iw = image.width;
+    const ih = image.height;
+
+    if (arg5 !== undefined && arg6 !== undefined && arg7 !== undefined && arg8 !== undefined) {
+      this._canvas.native.drawImage(image.native, arg1, arg2, arg3!, arg4!, arg5, arg6, arg7, arg8);
+    } else if (arg3 !== undefined && arg4 !== undefined) {
+      this._canvas.native.drawImage(image.native, 0, 0, iw, ih, arg1, arg2, arg3, arg4);
+    } else {
+      this._canvas.native.drawImage(image.native, 0, 0, iw, ih, arg1, arg2, iw, ih);
+    }
   }
 }
 
@@ -259,8 +290,39 @@ export class Canvas {
     this._native.fillText(text, x, y);
   }
 
-  drawImage(image: Image, dx: number, dy: number): void {
-    this._native.drawImage(image.native, dx, dy);
+  set textAlign(align: string) {
+    this._native.setTextAlign(align);
+  }
+
+  set textBaseline(baseline: string) {
+    this._native.setTextBaseline(baseline);
+  }
+
+  measureText(text: string): { width: number; [key: string]: number } {
+    return this._native.measureText(text);
+  }
+
+  drawImage(
+    image: Image,
+    arg1: number,
+    arg2: number,
+    arg3?: number,
+    arg4?: number,
+    arg5?: number,
+    arg6?: number,
+    arg7?: number,
+    arg8?: number
+  ): void {
+    const iw = image.width;
+    const ih = image.height;
+
+    if (arg5 !== undefined && arg6 !== undefined && arg7 !== undefined && arg8 !== undefined) {
+      this._native.drawImage(image.native, arg1, arg2, arg3!, arg4!, arg5, arg6, arg7, arg8);
+    } else if (arg3 !== undefined && arg4 !== undefined) {
+      this._native.drawImage(image.native, 0, 0, iw, ih, arg1, arg2, arg3, arg4);
+    } else {
+      this._native.drawImage(image.native, 0, 0, iw, ih, arg1, arg2, iw, ih);
+    }
   }
 
   async toBuffer(format: ImageFormat = "png", options?: EncodeOptions): Promise<Buffer> {
