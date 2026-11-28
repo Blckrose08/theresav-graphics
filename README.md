@@ -17,7 +17,6 @@ TheresaV Graphics unifies the capabilities of **Jimp** (fluent, intuitive image 
 - 🖼️ **Fluent Image Pipeline**: Resize (Bilinear, Nearest, Lanczos3), Crop, Rotate, Flip, Flop, Blur (Gaussian), Sharpen (Unsharp Mask), Color Adjustments, Tint, Invert, Posterize, and Pixelate.
 - 📦 **Unified Codecs**: Native support for PNG, JPEG, WebP, BMP, TIFF, GIF, and SVG rendering.
 - 🎬 **Animation Engine**: Multi-frame animated GIF decoding and encoding with frame quota enforcement.
-- 🔄 **Drop-in Sharp Compatibility**: Out-of-the-box `sharp()` compatibility helper for seamless migration from existing Sharp codebases.
 - 🌐 **Node.js & Bun Native**: Zero C++ dependencies, 100% safe Rust where possible, cross-runtime compatibility across Node.js and Bun.
 
 ---
@@ -129,23 +128,7 @@ await baseImage.toFile("./watermarked.jpg", "jpeg", { quality: 90 });
 
 ---
 
-### 4. Drop-in Sharp Compatibility
-
-Projects currently using `sharp` can import the `sharp` compatibility wrapper directly from `@theresav/graphics`:
-
-```typescript
-import { sharp } from "@theresav/graphics";
-
-const output = await sharp(inputBuffer)
-  .rotate(90)
-  .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-  .webp({ quality: 82 })
-  .toBuffer();
-```
-
----
-
-### 5. Secure SVG Rendering
+### 4. Secure SVG Rendering
 
 ```typescript
 import { Graphics } from "@theresav/graphics";
@@ -163,7 +146,7 @@ const renderedBuffer = await Graphics.renderSvg(svgString);
 
 ---
 
-### 6. Animated GIF Creation
+### 5. Animated GIF Creation
 
 ```typescript
 import { Graphics } from "@theresav/graphics";
@@ -182,7 +165,7 @@ const gifBuffer = await Graphics.createAnimatedGif(
 
 ---
 
-### 7. Security Profiles & Memory Quotas
+### 6. Security Profiles & Memory Quotas
 
 TheresaV Graphics provides three built-in kernel-level security profiles:
 
