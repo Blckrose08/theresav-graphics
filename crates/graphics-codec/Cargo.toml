@@ -1,0 +1,14 @@
+[package]
+name = "graphics-codec"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+image = { workspace = true }
+graphics-security = { path = "../graphics-security" }
+graphics-memory = { path = "../graphics-memory" }
+graphics-core = { path = "../graphics-core" }
