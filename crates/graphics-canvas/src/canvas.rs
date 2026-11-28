@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use graphics_codec::{EncodeOptions, ImageFormat, UnifiedEncoder};
 use graphics_core::{EngineContext, PixelBuffer, PixelFormat};
+use graphics_font::FontManager;
 use graphics_security::SecurityValidator;
 use crate::context2d::CanvasRenderingContext2D;
 use crate::error::CanvasResult;
@@ -11,6 +13,7 @@ pub struct Canvas {
     height: u32,
     buffer: PixelBuffer,
     context: EngineContext,
+    font_manager: Arc<FontManager>,
 }
 
 impl Canvas {
@@ -22,6 +25,24 @@ impl Canvas {
             height,
             buffer,
             context,
+            font_manager: Arc::new(FontManager::new()),
+        })
+    }
+
+    pub fn with_font_manager(
+        width: u32,
+        height: u32,
+        context: EngineContext,
+        font_manager: Arc<FontManager>,
+    ) -> CanvasResult<Self> {
+        context.security_limits().validate_dimensions(width, height)?;
+        let buffer = PixelBuffer::new(width, height, PixelFormat::Rgba8, context.memory_manager())?;
+        Ok(Self {
+            width,
+            height,
+            buffer,
+            context,
+            font_manager,
         })
     }
 
@@ -33,8 +54,12 @@ impl Canvas {
         self.height
     }
 
+    pub fn font_manager(&self) -> &Arc<FontManager> {
+        &self.font_manager
+    }
+
     pub fn get_context_2d(&mut self) -> CanvasRenderingContext2D<'_> {
-        CanvasRenderingContext2D::new(&mut self.buffer)
+        CanvasRenderingContext2D::new(&mut self.buffer, Arc::clone(&self.font_manager))
     }
 
     pub fn buffer(&self) -> &PixelBuffer {

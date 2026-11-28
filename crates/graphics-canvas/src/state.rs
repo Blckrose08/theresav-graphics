@@ -2,6 +2,23 @@ use graphics_renderer::{LineCap, LineJoin, Transform2D};
 use crate::error::{CanvasError, CanvasResult};
 use crate::style::CanvasStyle;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TextBaseline {
+    Top,
+    Middle,
+    #[default]
+    Alphabetic,
+    Bottom,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CanvasState {
     pub transform: Transform2D,
@@ -11,7 +28,14 @@ pub struct CanvasState {
     pub line_cap: LineCap,
     pub line_join: LineJoin,
     pub global_alpha: f32,
-    pub font: String,
+    pub font_size: f32,
+    pub font_family: String,
+    pub text_align: TextAlign,
+    pub text_baseline: TextBaseline,
+    pub shadow_color: [u8; 4],
+    pub shadow_blur: f64,
+    pub shadow_offset_x: f64,
+    pub shadow_offset_y: f64,
 }
 
 impl Default for CanvasState {
@@ -24,7 +48,14 @@ impl Default for CanvasState {
             line_cap: LineCap::Butt,
             line_join: LineJoin::Miter,
             global_alpha: 1.0,
-            font: "10px sans-serif".to_string(),
+            font_size: 16.0,
+            font_family: "sans-serif".to_string(),
+            text_align: TextAlign::default(),
+            text_baseline: TextBaseline::default(),
+            shadow_color: [0, 0, 0, 0],
+            shadow_blur: 0.0,
+            shadow_offset_x: 0.0,
+            shadow_offset_y: 0.0,
         }
     }
 }

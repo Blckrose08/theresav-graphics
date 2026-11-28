@@ -8,6 +8,7 @@ members = [
     "crates/graphics-image",
     "crates/graphics-renderer",
     "crates/graphics-canvas",
+    "crates/graphics-font",
 ]
 
 [workspace.package]
@@ -22,3 +23,4 @@ thiserror = "2.0"
 rayon = "1.10"
 bytemuck = { version = "1.21", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
+fontdue = "0.9"

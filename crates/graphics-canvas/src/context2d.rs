@@ -1,21 +1,25 @@
+use std::sync::Arc;
 use graphics_core::PixelBuffer;
+use graphics_font::{FontManager, TextLayout, TextMetrics};
 use graphics_renderer::{Path2D, SoftwareRasterizer, Transform2D};
-use crate::error::CanvasResult;
-use crate::state::CanvasStateStack;
+use crate::error::{CanvasError, CanvasResult};
+use crate::state::{CanvasStateStack, TextAlign, TextBaseline};
 use crate::style::{CanvasGradient, CanvasStyle};
 
 pub struct CanvasRenderingContext2D<'a> {
     buffer: &'a mut PixelBuffer,
     states: CanvasStateStack,
     current_path: Path2D,
+    font_manager: Arc<FontManager>,
 }
 
 impl<'a> CanvasRenderingContext2D<'a> {
-    pub fn new(buffer: &'a mut PixelBuffer) -> Self {
+    pub fn new(buffer: &'a mut PixelBuffer, font_manager: Arc<FontManager>) -> Self {
         Self {
             buffer,
             states: CanvasStateStack::new(),
             current_path: Path2D::new(),
+            font_manager,
         }
     }
 
@@ -87,7 +91,135 @@ impl<'a> CanvasRenderingContext2D<'a> {
         self.states.current_mut().global_alpha = alpha.clamp(0.0, 1.0);
     }
 
-    // 3. Path API
+    // 3. Shadow API
+    pub fn set_shadow_color(&mut self, color_str: &str) -> CanvasResult<()> {
+        let color = CanvasStyle::parse_color(color_str)?;
+        self.states.current_mut().shadow_color = color;
+        Ok(())
+    }
+
+    pub fn set_shadow_blur(&mut self, blur: f64) {
+        self.states.current_mut().shadow_blur = blur.max(0.0);
+    }
+
+    pub fn set_shadow_offset(&mut self, ox: f64, oy: f64) {
+        self.states.current_mut().shadow_offset_x = ox;
+        self.states.current_mut().shadow_offset_y = oy;
+    }
+
+    // 4. Text & Font API
+    pub fn set_font(&mut self, font_str: &str) {
+        // Simple CSS font string parser: "24px Arial" or "bold 16px Roboto"
+        let parts: Vec<&str> = font_str.split_whitespace().collect();
+        for part in &parts {
+            if part.ends_with("px") {
+                if let Ok(size) = part.trim_end_matches("px").parse::<f32>() {
+                    self.states.current_mut().font_size = size;
+                }
+            } else if !part.eq_ignore_ascii_case("bold") && !part.eq_ignore_ascii_case("italic") {
+                self.states.current_mut().font_family = part.to_string();
+            }
+        }
+    }
+
+    pub fn set_text_align(&mut self, align: TextAlign) {
+        self.states.current_mut().text_align = align;
+    }
+
+    pub fn set_text_baseline(&mut self, baseline: TextBaseline) {
+        self.states.current_mut().text_baseline = baseline;
+    }
+
+    pub fn measure_text(&self, text: &str) -> CanvasResult<TextMetrics> {
+        let state = self.states.current();
+        let font = self.font_manager.get(&state.font_family)
+            .map_err(|e| CanvasError::InvalidColor(format!("Font error: {}", e)))?;
+        Ok(TextLayout::measure_text(&font, text, state.font_size))
+    }
+
+    pub fn fill_text(&mut self, text: &str, x: f64, y: f64) -> CanvasResult<()> {
+        let state = self.states.current().clone();
+        let font = match self.font_manager.get(&state.font_family) {
+            Ok(f) => f,
+            Err(_) => return Ok(()), // Abaikan gracefully jika font tidak ditemukan
+        };
+
+        let (metrics, glyphs) = TextLayout::layout_glyphs(&font, text, state.font_size);
+
+        // Koreksi alignment
+        let x_offset = match state.text_align {
+            TextAlign::Left => 0.0,
+            TextAlign::Center => -metrics.width * 0.5,
+            TextAlign::Right => -metrics.width,
+        };
+
+        // Koreksi baseline
+        let y_offset = match state.text_baseline {
+            TextBaseline::Top => metrics.ascent,
+            TextBaseline::Middle => metrics.ascent * 0.5,
+            TextBaseline::Alphabetic => 0.0,
+            TextBaseline::Bottom => -metrics.descent,
+        };
+
+        let brush = state.fill_style.to_brush();
+        let color = brush.color_at(x, y);
+
+        let bw = self.buffer.width() as i32;
+        let bh = self.buffer.height() as i32;
+
+        for g in glyphs {
+            let gx = (x + x_offset + g.x + g.metrics.xmin as f64).round() as i32;
+            let gy = (y + y_offset - g.metrics.height as f64 - g.metrics.ymin as f64).round() as i32;
+
+            let gw = g.metrics.width as i32;
+            let gh = g.metrics.height as i32;
+
+            for r in 0..gh {
+                let py = gy + r;
+                if py < 0 || py >= bh {
+                    continue;
+                }
+
+                let row = self.buffer.row_mut(py as u32)?;
+                let (chunks, _) = row.as_chunks_mut::<4>();
+
+                for c in 0..gw {
+                    let px = gx + c;
+                    if px < 0 || px >= bw {
+                        continue;
+                    }
+
+                    let alpha_val = g.bitmap[(r * gw + c) as usize];
+                    if alpha_val == 0 {
+                        continue;
+                    }
+
+                    let glyph_alpha = (alpha_val as f32 / 255.0) * state.global_alpha;
+                    let dst_px = &mut chunks[px as usize];
+
+                    // Alpha blending
+                    let src_a = (color[3] as f32 / 255.0) * glyph_alpha;
+                    let dst_a = dst_px[3] as f32 / 255.0;
+                    let out_a = src_a + dst_a * (1.0 - src_a);
+
+                    if out_a > 0.0 {
+                        let r_out = (color[0] as f32 * src_a + dst_px[0] as f32 * dst_a * (1.0 - src_a)) / out_a;
+                        let g_out = (color[1] as f32 * src_a + dst_px[1] as f32 * dst_a * (1.0 - src_a)) / out_a;
+                        let b_out = (color[2] as f32 * src_a + dst_px[2] as f32 * dst_a * (1.0 - src_a)) / out_a;
+
+                        dst_px[0] = r_out.round().clamp(0.0, 255.0) as u8;
+                        dst_px[1] = g_out.round().clamp(0.0, 255.0) as u8;
+                        dst_px[2] = b_out.round().clamp(0.0, 255.0) as u8;
+                        dst_px[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    // 5. Path API
     pub fn begin_path(&mut self) {
         self.current_path.clear();
     }
@@ -142,7 +274,7 @@ impl<'a> CanvasRenderingContext2D<'a> {
         Ok(())
     }
 
-    // 4. Drawing Commands
+    // 6. Drawing Commands
     pub fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> CanvasResult<()> {
         let state = self.states.current();
         let brush = state.fill_style.to_brush();
