@@ -5,6 +5,7 @@ members = [
     "crates/graphics-memory",
     "crates/graphics-core",
     "crates/graphics-codec",
+    "crates/graphics-image",
 ]
 
 [workspace.package]
