@@ -1,0 +1,26 @@
+{
+  "name": "@theresav/graphics",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Unified high-performance 2D graphics engine in Rust for Node.js and Bun",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "bun x tsc"
+  },
+  "files": [
+    "dist",
+    "theresav_graphics.node"
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
+}

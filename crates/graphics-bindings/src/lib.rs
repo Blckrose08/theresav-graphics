@@ -1,0 +1,429 @@
+use napi::bindgen_prelude::*;
+use napi_derive::napi;
+
+use graphics_core::{EngineContext, PixelBuffer};
+use graphics_security::SecurityProfile;
+use graphics_codec::{EncodeOptions, ImageFormat, UnifiedEncoder};
+use graphics_image::{Image, ResizeFilter};
+use graphics_canvas::Canvas;
+use graphics_svg::{SvgParser, SvgRenderer};
+use graphics_layers::LayerStack;
+use graphics_animation::{AnimatedGif, AnimationFrame};
+
+#[napi]
+pub struct NativeEngineContext {
+    pub(crate) inner: EngineContext,
+}
+
+#[napi]
+impl NativeEngineContext {
+    #[napi(constructor)]
+    pub fn new(profile_str: Option<String>, memory_limit: Option<i64>) -> Self {
+        let profile = match profile_str.as_deref() {
+            Some("strict") => SecurityProfile::Strict,
+            Some("hardened") => SecurityProfile::Hardened,
+            _ => SecurityProfile::Standard,
+        };
+
+        let mem = memory_limit.map(|m| m.max(0) as u64);
+        Self {
+            inner: EngineContext::new(profile, mem),
+        }
+    }
+}
+
+#[napi]
+pub struct NativeImage {
+    pub(crate) inner: Image,
+}
+
+#[napi]
+impl NativeImage {
+    #[napi(factory)]
+    pub fn open(path: String, ctx: Option<&NativeEngineContext>) -> Result<Self> {
+        let context = ctx.map(|c| c.inner.clone()).unwrap_or_default();
+        let img = Image::open(&path, context)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(Self { inner: img })
+    }
+
+    #[napi(factory)]
+    pub fn from_buffer(buf: Buffer, ctx: Option<&NativeEngineContext>) -> Result<Self> {
+        let context = ctx.map(|c| c.inner.clone()).unwrap_or_default();
+        let bytes: &[u8] = buf.as_ref();
+        let img = Image::from_bytes(bytes, context)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(Self { inner: img })
+    }
+
+    #[napi(factory)]
+    pub fn create(width: u32, height: u32, ctx: Option<&NativeEngineContext>) -> Result<Self> {
+        let context = ctx.map(|c| c.inner.clone()).unwrap_or_default();
+        let img = Image::new(width, height, context)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(Self { inner: img })
+    }
+
+    #[napi]
+    pub fn width(&self) -> u32 {
+        self.inner.width()
+    }
+
+    #[napi]
+    pub fn height(&self) -> u32 {
+        self.inner.height()
+    }
+
+    #[napi]
+    pub fn resize(&mut self, width: u32, height: u32, filter: Option<String>) -> Result<()> {
+        let resize_filter = match filter.as_deref() {
+            Some("nearest") => ResizeFilter::Nearest,
+            Some("lanczos3") => ResizeFilter::Lanczos3,
+            _ => ResizeFilter::Bilinear,
+        };
+
+        let dummy_ctx = self.inner.context().clone();
+        let taken = std::mem::replace(&mut self.inner, Image::new(1, 1, dummy_ctx).unwrap());
+        let resized = taken.resize(width, height, resize_filter)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.inner = resized;
+        Ok(())
+    }
+
+    #[napi]
+    pub fn crop(&mut self, x: u32, y: u32, width: u32, height: u32) -> Result<()> {
+        let dummy_ctx = self.inner.context().clone();
+        let taken = std::mem::replace(&mut self.inner, Image::new(1, 1, dummy_ctx).unwrap());
+        let cropped = taken.crop(x, y, width, height)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.inner = cropped;
+        Ok(())
+    }
+
+    #[napi]
+    pub fn flip(&mut self) {
+        self.inner.flip();
+    }
+
+    #[napi]
+    pub fn flop(&mut self) {
+        self.inner.flop();
+    }
+
+    #[napi]
+    pub fn rotate90(&mut self) -> Result<()> {
+        let dummy_ctx = self.inner.context().clone();
+        let taken = std::mem::replace(&mut self.inner, Image::new(1, 1, dummy_ctx).unwrap());
+        let rotated = taken.rotate90().map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.inner = rotated;
+        Ok(())
+    }
+
+    #[napi]
+    pub fn grayscale(&mut self) {
+        self.inner.grayscale();
+    }
+
+    #[napi]
+    pub fn invert(&mut self) {
+        self.inner.invert();
+    }
+
+    #[napi]
+    pub fn brightness(&mut self, factor: f64) {
+        self.inner.brightness(factor as f32);
+    }
+
+    #[napi]
+    pub fn contrast(&mut self, factor: f64) {
+        self.inner.contrast(factor as f32);
+    }
+
+    #[napi]
+    pub fn gamma(&mut self, factor: f64) {
+        self.inner.gamma(factor as f32);
+    }
+
+    #[napi]
+    pub fn blur(&mut self, sigma: f64) -> Result<()> {
+        let dummy_ctx = self.inner.context().clone();
+        let taken = std::mem::replace(&mut self.inner, Image::new(1, 1, dummy_ctx).unwrap());
+        let blurred = taken.blur(sigma as f32)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.inner = blurred;
+        Ok(())
+    }
+
+    #[napi]
+    pub fn sharpen(&mut self, sigma: f64, amount: f64) -> Result<()> {
+        let dummy_ctx = self.inner.context().clone();
+        let taken = std::mem::replace(&mut self.inner, Image::new(1, 1, dummy_ctx).unwrap());
+        let sharpened = taken.sharpen(sigma as f32, amount as f32)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        self.inner = sharpened;
+        Ok(())
+    }
+
+    #[napi]
+    pub fn to_buffer(&self, format: String, quality: Option<u32>) -> Result<Buffer> {
+        let fmt = ImageFormat::from_extension(&format)
+            .or_else(|| ImageFormat::from_mime(&format))
+            .unwrap_or(ImageFormat::Png);
+
+        let options = EncodeOptions {
+            quality: quality.unwrap_or(85).clamp(1, 100) as u8,
+            speed: 5,
+            lossless: false,
+        };
+
+        let bytes = self.inner.to_buffer(fmt, Some(&options))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(Buffer::from(bytes))
+    }
+
+    #[napi]
+    pub fn to_file(&self, path: String, format: String, quality: Option<u32>) -> Result<()> {
+        let fmt = ImageFormat::from_extension(&format)
+            .or_else(|| ImageFormat::from_mime(&format))
+            .unwrap_or(ImageFormat::Png);
+
+        let options = EncodeOptions {
+            quality: quality.unwrap_or(85).clamp(1, 100) as u8,
+            speed: 5,
+            lossless: false,
+        };
+
+        self.inner.to_file(&path, fmt, Some(&options))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(())
+    }
+}
+
+#[napi]
+pub struct NativeCanvas {
+    inner: Canvas,
+}
+
+#[napi]
+impl NativeCanvas {
+    #[napi(factory)]
+    pub fn create(width: u32, height: u32, ctx: Option<&NativeEngineContext>) -> Result<Self> {
+        let context = ctx.map(|c| c.inner.clone()).unwrap_or_default();
+        let canvas = Canvas::new(width, height, context)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(Self { inner: canvas })
+    }
+
+    #[napi]
+    pub fn width(&self) -> u32 {
+        self.inner.width()
+    }
+
+    #[napi]
+    pub fn height(&self) -> u32 {
+        self.inner.height()
+    }
+
+    #[napi]
+    pub fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<()> {
+        self.inner.get_context_2d().fill_rect(x, y, w, h)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> Result<()> {
+        self.inner.get_context_2d().stroke_rect(x, y, w, h)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn clear_rect(&mut self, x: f64, y: f64, w: f64, h: f64) {
+        self.inner.get_context_2d().clear_rect(x, y, w, h);
+    }
+
+    #[napi]
+    pub fn set_fill_style(&mut self, color: String) -> Result<()> {
+        self.inner.get_context_2d().set_fill_color_str(&color)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn set_stroke_style(&mut self, color: String) -> Result<()> {
+        self.inner.get_context_2d().set_stroke_color_str(&color)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn set_line_width(&mut self, width: f64) {
+        self.inner.get_context_2d().set_line_width(width);
+    }
+
+    #[napi]
+    pub fn set_global_alpha(&mut self, alpha: f64) {
+        self.inner.get_context_2d().set_global_alpha(alpha as f32);
+    }
+
+    #[napi]
+    pub fn begin_path(&mut self) {
+        self.inner.get_context_2d().begin_path();
+    }
+
+    #[napi]
+    pub fn close_path(&mut self) {
+        self.inner.get_context_2d().close_path();
+    }
+
+    #[napi]
+    pub fn move_to(&mut self, x: f64, y: f64) -> Result<()> {
+        self.inner.get_context_2d().move_to(x, y)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn line_to(&mut self, x: f64, y: f64) -> Result<()> {
+        self.inner.get_context_2d().line_to(x, y)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn arc(&mut self, cx: f64, cy: f64, radius: f64, start_angle: f64, end_angle: f64, anticlockwise: bool) -> Result<()> {
+        self.inner.get_context_2d().arc(cx, cy, radius, start_angle, end_angle, anticlockwise)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn fill(&mut self) -> Result<()> {
+        self.inner.get_context_2d().fill()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn stroke(&mut self) -> Result<()> {
+        self.inner.get_context_2d().stroke()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn draw_image(&mut self, image: &NativeImage, dx: f64, dy: f64) -> Result<()> {
+        self.inner.get_context_2d().draw_image(image.inner.buffer(), dx, dy)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn set_font(&mut self, font: String) {
+        self.inner.get_context_2d().set_font(&font);
+    }
+
+    #[napi]
+    pub fn fill_text(&mut self, text: String, x: f64, y: f64) -> Result<()> {
+        self.inner.get_context_2d().fill_text(&text, x, y)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn to_buffer(&self, format: String, quality: Option<u32>) -> Result<Buffer> {
+        let fmt = ImageFormat::from_extension(&format)
+            .or_else(|| ImageFormat::from_mime(&format))
+            .unwrap_or(ImageFormat::Png);
+
+        let options = EncodeOptions {
+            quality: quality.unwrap_or(85).clamp(1, 100) as u8,
+            speed: 5,
+            lossless: false,
+        };
+
+        let bytes = self.inner.to_buffer(fmt, Some(&options))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(Buffer::from(bytes))
+    }
+
+    #[napi]
+    pub fn to_file(&self, path: String, format: String, quality: Option<u32>) -> Result<()> {
+        let fmt = ImageFormat::from_extension(&format)
+            .or_else(|| ImageFormat::from_mime(&format))
+            .unwrap_or(ImageFormat::Png);
+
+        let options = EncodeOptions {
+            quality: quality.unwrap_or(85).clamp(1, 100) as u8,
+            speed: 5,
+            lossless: false,
+        };
+
+        self.inner.to_file(&path, fmt, Some(&options))
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(())
+    }
+}
+
+#[napi]
+pub struct NativeLayerStack {
+    inner: LayerStack,
+}
+
+#[napi]
+impl NativeLayerStack {
+    #[napi(factory)]
+    pub fn create(width: u32, height: u32, ctx: Option<&NativeEngineContext>) -> Result<Self> {
+        let context = ctx.map(|c| c.inner.clone()).unwrap_or_default();
+        let stack = LayerStack::new(width, height, context)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(Self { inner: stack })
+    }
+
+    #[napi]
+    pub fn add_image_layer(&mut self, image: &NativeImage, name: String) -> Result<u32> {
+        let mem = graphics_memory::MemoryManager::new(512 * 1024 * 1024);
+        let cloned_buf = image.inner.buffer().clone_in(&mem)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        Ok(self.inner.add_layer(cloned_buf, name) as u32)
+    }
+
+    #[napi]
+    pub fn flatten_to_buffer(&self, format: String) -> Result<Buffer> {
+        let flattened = self.inner.flatten()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        let fmt = ImageFormat::from_extension(&format).unwrap_or(ImageFormat::Png);
+        let bytes = UnifiedEncoder::encode(&flattened, fmt, &EncodeOptions::default())
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        Ok(Buffer::from(bytes))
+    }
+}
+
+#[napi]
+pub fn render_svg_to_buffer(svg: String, ctx: Option<&NativeEngineContext>) -> Result<Buffer> {
+    let context = ctx.map(|c| c.inner.clone()).unwrap_or_default();
+    let doc = SvgParser::parse(&svg, context.security_limits())
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+    let buf = SvgRenderer::render(&doc, &context)
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+    let png_bytes = UnifiedEncoder::encode(&buf, ImageFormat::Png, &EncodeOptions::default())
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+    Ok(Buffer::from(png_bytes))
+}
+
+#[napi]
+pub fn encode_animated_gif(frames: Vec<Buffer>, delay_ms: u32, width: u32, height: u32) -> Result<Buffer> {
+    let memory = graphics_memory::MemoryManager::new(512 * 1024 * 1024);
+    let mut anim_frames = Vec::with_capacity(frames.len());
+
+    for f_buf in frames {
+        let mut pixel_buf = PixelBuffer::new(width, height, graphics_core::PixelFormat::Rgba8, &memory)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        pixel_buf.as_mut_slice().copy_from_slice(f_buf.as_ref());
+        anim_frames.push(AnimationFrame::new(pixel_buf, delay_ms));
+    }
+
+    let gif_bytes = AnimatedGif::encode_frames(&anim_frames)
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+    Ok(Buffer::from(gif_bytes))
+}

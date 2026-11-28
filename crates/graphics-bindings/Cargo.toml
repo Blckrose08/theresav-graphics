@@ -1,0 +1,31 @@
+[package]
+name = "graphics-bindings"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[build-dependencies]
+napi-build = { workspace = true }
+
+[dependencies]
+napi = { workspace = true }
+napi-derive = { workspace = true }
+tokio = { workspace = true }
+thiserror.workspace = true
+graphics-security = { path = "../graphics-security" }
+graphics-memory = { path = "../graphics-memory" }
+graphics-core = { path = "../graphics-core" }
+graphics-codec = { path = "../graphics-codec" }
+graphics-image = { path = "../graphics-image" }
+graphics-renderer = { path = "../graphics-renderer" }
+graphics-canvas = { path = "../graphics-canvas" }
+graphics-font = { path = "../graphics-font" }
+graphics-mask = { path = "../graphics-mask" }
+graphics-layers = { path = "../graphics-layers" }
+graphics-svg = { path = "../graphics-svg" }
+graphics-animation = { path = "../graphics-animation" }

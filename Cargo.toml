@@ -13,6 +13,7 @@ members = [
     "crates/graphics-layers",
     "crates/graphics-svg",
     "crates/graphics-animation",
+    "crates/graphics-bindings",
 ]
 
 [workspace.package]
@@ -29,3 +30,7 @@ bytemuck = { version = "1.21", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
 fontdue = "0.9"
 roxmltree = "0.21"
+napi = { version = "3", default-features = false, features = ["napi4", "async", "tokio_rt"] }
+napi-derive = "3"
+napi-build = "2"
+tokio = { version = "1", features = ["rt-multi-thread"] }
