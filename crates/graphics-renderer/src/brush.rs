@@ -60,6 +60,15 @@ impl Brush {
         }
     }
 
+    pub fn build_lut(stops: &[(f64, [u8; 4])]) -> [[u8; 4]; 256] {
+        let mut lut = [[0u8; 4]; 256];
+        for (i, entry) in lut.iter_mut().enumerate() {
+            let t = i as f64 / 255.0;
+            *entry = Self::interpolate_stops(stops, t);
+        }
+        lut
+    }
+
     fn interpolate_stops(stops: &[(f64, [u8; 4])], t: f64) -> [u8; 4] {
         if stops.is_empty() {
             return [0, 0, 0, 255];

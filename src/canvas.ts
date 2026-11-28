@@ -306,6 +306,7 @@ export class CanvasRenderingContext2D {
 
 export class Canvas {
   private _native: any;
+  private _context2d: CanvasRenderingContext2D | null = null;
 
   constructor(nativeCanvas: any) {
     this._native = nativeCanvas;
@@ -327,7 +328,10 @@ export class Canvas {
     if (type !== "2d") {
       throw new Error(`Unsupported context type: ${type}`);
     }
-    return new CanvasRenderingContext2D(this);
+    if (!this._context2d) {
+      this._context2d = new CanvasRenderingContext2D(this);
+    }
+    return this._context2d;
   }
 
   // Direct shortcuts matching Canvas 2D
