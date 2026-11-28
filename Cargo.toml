@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/graphics-security",
+    "crates/graphics-memory",
+    "crates/graphics-core",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["TheresaV Graphics Team"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/theresav/theresav-graphics"
+
+[workspace.dependencies]
+thiserror = "2.0"
+rayon = "1.10"
+bytemuck = { version = "1.21", features = ["derive"] }
