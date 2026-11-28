@@ -9,6 +9,8 @@ members = [
     "crates/graphics-renderer",
     "crates/graphics-canvas",
     "crates/graphics-font",
+    "crates/graphics-mask",
+    "crates/graphics-layers",
 ]
 
 [workspace.package]
