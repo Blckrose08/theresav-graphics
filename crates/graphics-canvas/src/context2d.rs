@@ -8,17 +8,22 @@ use crate::style::{CanvasGradient, CanvasStyle};
 
 pub struct CanvasRenderingContext2D<'a> {
     buffer: &'a mut PixelBuffer,
-    states: CanvasStateStack,
-    current_path: Path2D,
+    states: &'a mut CanvasStateStack,
+    current_path: &'a mut Path2D,
     font_manager: Arc<FontManager>,
 }
 
 impl<'a> CanvasRenderingContext2D<'a> {
-    pub fn new(buffer: &'a mut PixelBuffer, font_manager: Arc<FontManager>) -> Self {
+    pub fn new(
+        buffer: &'a mut PixelBuffer,
+        states: &'a mut CanvasStateStack,
+        current_path: &'a mut Path2D,
+        font_manager: Arc<FontManager>,
+    ) -> Self {
         Self {
             buffer,
-            states: CanvasStateStack::new(),
-            current_path: Path2D::new(),
+            states,
+            current_path,
             font_manager,
         }
     }

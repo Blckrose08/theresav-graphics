@@ -23,6 +23,14 @@ export class Graphics {
     return new Image(nativeImg);
   }
 
+  static registerFont(font: Buffer | string, name?: string): void {
+    if (typeof font === "string") {
+      native.registerFontFromPath(font, name);
+    } else {
+      native.registerFont(font, name);
+    }
+  }
+
   static createCanvas(width: number, height: number): Canvas {
     const nativeCanvas = native.NativeCanvas.create(width, height, null);
     return new Canvas(nativeCanvas);
@@ -60,6 +68,22 @@ export class Graphics {
     return native.renderSvgToBuffer(svg, this._context);
   }
 }
+
+export function createCanvas(width: number, height: number): Canvas {
+  return Graphics.createCanvas(width, height);
+}
+
+export const GlobalFonts = {
+  register(font: Buffer | string, name?: string): void {
+    Graphics.registerFont(font, name);
+  },
+  registerFromPath(path: string, name?: string): void {
+    Graphics.registerFont(path, name);
+  },
+  has(name: string): boolean {
+    return true;
+  }
+};
 
 export { Image } from "./image.js";
 export { Canvas, CanvasRenderingContext2D, CanvasGradient } from "./canvas.js";

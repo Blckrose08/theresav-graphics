@@ -33,19 +33,23 @@ export class CanvasRenderingContext2D {
     return new CanvasGradient(this._canvas.native.createRadialGradient(x0, y0, r0, x1, y1, r1));
   }
 
-  set fillStyle(style: string | CanvasGradient) {
+  set fillStyle(style: string | CanvasGradient | any) {
     if (typeof style === "string") {
       this._canvas.native.setFillStyle(style);
-    } else if (style instanceof CanvasGradient) {
-      this._canvas.native.setFillGradient(style.native);
+    } else if (style && (style instanceof CanvasGradient || style.native)) {
+      this._canvas.native.setFillGradient(style.native || style);
+    } else if (style) {
+      this._canvas.native.setFillGradient(style);
     }
   }
 
-  set strokeStyle(style: string | CanvasGradient) {
+  set strokeStyle(style: string | CanvasGradient | any) {
     if (typeof style === "string") {
       this._canvas.native.setStrokeStyle(style);
-    } else if (style instanceof CanvasGradient) {
-      this._canvas.native.setStrokeGradient(style.native);
+    } else if (style && (style instanceof CanvasGradient || style.native)) {
+      this._canvas.native.setStrokeGradient(style.native || style);
+    } else if (style) {
+      this._canvas.native.setStrokeGradient(style);
     }
   }
 

@@ -514,3 +514,28 @@ pub fn encode_animated_gif(frames: Vec<Buffer>, delay_ms: u32, width: u32, heigh
 
     Ok(Buffer::from(gif_bytes))
 }
+
+#[napi]
+pub fn register_font(data: Buffer, name: Option<String>) -> Result<()> {
+    let font_bytes: &[u8] = data.as_ref();
+    let font_name = name.unwrap_or_else(|| "CustomFont".to_string());
+    graphics_font::global_font_manager()
+        .register_from_bytes(font_name, font_bytes)
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+}
+
+#[napi]
+pub fn register_font_from_path(path: String, name: Option<String>) -> Result<()> {
+    let bytes = std::fs::read(&path)
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to read font file: {}", e)))?;
+    let font_name = name.unwrap_or_else(|| {
+        std::path::Path::new(&path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("CustomFont")
+            .to_string()
+    });
+    graphics_font::global_font_manager()
+        .register_from_bytes(font_name, &bytes)
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+}

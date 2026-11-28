@@ -3,10 +3,12 @@ use std::path::Path;
 use std::sync::Arc;
 use graphics_codec::{EncodeOptions, ImageFormat, UnifiedEncoder};
 use graphics_core::{EngineContext, PixelBuffer, PixelFormat};
-use graphics_font::FontManager;
+use graphics_font::{global_font_manager, FontManager};
+use graphics_renderer::Path2D;
 use graphics_security::SecurityValidator;
 use crate::context2d::CanvasRenderingContext2D;
 use crate::error::CanvasResult;
+use crate::state::CanvasStateStack;
 
 pub struct Canvas {
     width: u32,
@@ -14,6 +16,8 @@ pub struct Canvas {
     buffer: PixelBuffer,
     context: EngineContext,
     font_manager: Arc<FontManager>,
+    states: CanvasStateStack,
+    current_path: Path2D,
 }
 
 impl Canvas {
@@ -25,7 +29,9 @@ impl Canvas {
             height,
             buffer,
             context,
-            font_manager: Arc::new(FontManager::new()),
+            font_manager: Arc::new(global_font_manager().clone()),
+            states: CanvasStateStack::new(),
+            current_path: Path2D::new(),
         })
     }
 
@@ -43,6 +49,8 @@ impl Canvas {
             buffer,
             context,
             font_manager,
+            states: CanvasStateStack::new(),
+            current_path: Path2D::new(),
         })
     }
 
@@ -59,7 +67,12 @@ impl Canvas {
     }
 
     pub fn get_context_2d(&mut self) -> CanvasRenderingContext2D<'_> {
-        CanvasRenderingContext2D::new(&mut self.buffer, Arc::clone(&self.font_manager))
+        CanvasRenderingContext2D::new(
+            &mut self.buffer,
+            &mut self.states,
+            &mut self.current_path,
+            Arc::clone(&self.font_manager),
+        )
     }
 
     pub fn buffer(&self) -> &PixelBuffer {

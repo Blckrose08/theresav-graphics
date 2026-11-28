@@ -1,7 +1,30 @@
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 use crate::error::{FontError, FontResult};
 use crate::font::Font;
+
+static GLOBAL_FONT_MANAGER: OnceLock<FontManager> = OnceLock::new();
+
+pub fn global_font_manager() -> &'static FontManager {
+    GLOBAL_FONT_MANAGER.get_or_init(|| {
+        let mgr = FontManager::new();
+        let default_paths = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+            "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+        ];
+        for p in default_paths {
+            let path = std::path::Path::new(p);
+            if path.exists() {
+                if let Ok(bytes) = std::fs::read(path) {
+                    let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("default");
+                    let _ = mgr.register_from_bytes(name, &bytes);
+                }
+            }
+        }
+        mgr
+    })
+}
 
 #[derive(Clone, Default)]
 pub struct FontManager {

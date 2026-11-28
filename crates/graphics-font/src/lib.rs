@@ -6,7 +6,7 @@ pub mod manager;
 pub use error::{FontError, FontResult};
 pub use font::Font;
 pub use layout::{PositionedGlyph, TextLayout, TextMetrics};
-pub use manager::FontManager;
+pub use manager::{global_font_manager, FontManager};
 
 #[cfg(test)]
 mod tests {
