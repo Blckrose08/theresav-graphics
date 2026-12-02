@@ -15,7 +15,6 @@ napi-build = { workspace = true }
 [dependencies]
 napi = { workspace = true }
 napi-derive = { workspace = true }
-tokio = { workspace = true }
 thiserror.workspace = true
 graphics-security = { path = "../graphics-security" }
 graphics-memory = { path = "../graphics-memory" }
