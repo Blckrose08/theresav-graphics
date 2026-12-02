@@ -399,6 +399,11 @@ impl<'a> CanvasRenderingContext2D<'a> {
         Ok(())
     }
 
+    pub fn arc_to(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, radius: f64) -> CanvasResult<()> {
+        self.current_path.arc_to(x1, y1, x2, y2, radius)?;
+        Ok(())
+    }
+
     pub fn rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> CanvasResult<()> {
         self.current_path.rect(x, y, w, h)?;
         Ok(())

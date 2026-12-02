@@ -311,6 +311,12 @@ export class CanvasRenderingContext2D {
     this._canvas.native.setGlobalCompositeOperation(op);
   }
 
+  set filter(_filter: string) {}
+
+  set imageSmoothingEnabled(_enabled: boolean) {}
+
+  set imageSmoothingQuality(_quality: string) {}
+
   // 3. Shadows
   set shadowColor(color: string) {
     this._canvas.native.setShadowColor(color);
@@ -425,6 +431,10 @@ export class CanvasRenderingContext2D {
     anticlockwise: boolean = false
   ): void {
     this._canvas.native.arc(cx, cy, radius, startAngle, endAngle, anticlockwise);
+  }
+
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void {
+    this._canvas.native.arcTo(x1, y1, x2, y2, radius);
   }
 
   ellipse(
@@ -807,16 +817,17 @@ export class Canvas {
     return new ImageData(width, height);
   }
 
-  toBuffer(format: ImageFormat | string = "png", options?: EncodeOptions): Buffer {
+  toBuffer(format: ImageFormat | string = "png", options?: EncodeOptions | number): Buffer {
     const fmt = format.includes("jpeg") || format.includes("jpg") ? "jpeg" : format.includes("webp") ? "webp" : "png";
-    return this._native.toBuffer(fmt, options?.quality);
+    const quality = typeof options === "number" ? options : options?.quality;
+    return this._native.toBuffer(fmt, quality);
   }
 
-  encodeSync(format: ImageFormat | string = "png", options?: EncodeOptions): Buffer {
+  encodeSync(format: ImageFormat | string = "png", options?: EncodeOptions | number): Buffer {
     return this.toBuffer(format, options);
   }
 
-  async encode(format: ImageFormat | string = "png", options?: EncodeOptions): Promise<Buffer> {
+  async encode(format: ImageFormat | string = "png", options?: EncodeOptions | number): Promise<Buffer> {
     return this.toBuffer(format, options);
   }
 

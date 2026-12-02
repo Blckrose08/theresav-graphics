@@ -134,6 +134,86 @@ impl Path2D {
         Ok(())
     }
 
+    fn last_point(&self) -> Option<(f64, f64)> {
+        for cmd in self.commands.iter().rev() {
+            match *cmd {
+                PathCommand::MoveTo(x, y)
+                | PathCommand::LineTo(x, y)
+                | PathCommand::QuadTo(_, _, x, y)
+                | PathCommand::CubicTo(_, _, _, _, x, y) => return Some((x, y)),
+                PathCommand::Close => continue,
+            }
+        }
+        None
+    }
+
+    pub fn arc_to(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, radius: f64) -> RenderResult<()> {
+        SecurityValidator::validate_finite(x1, "arcTo x1")?;
+        SecurityValidator::validate_finite(y1, "arcTo y1")?;
+        SecurityValidator::validate_finite(x2, "arcTo x2")?;
+        SecurityValidator::validate_finite(y2, "arcTo y2")?;
+        SecurityValidator::validate_finite(radius, "arcTo radius")?;
+
+        let (x0, y0) = match self.last_point() {
+            Some(pt) => pt,
+            None => {
+                self.move_to(x1, y1)?;
+                return Ok(());
+            }
+        };
+
+        if radius <= 0.0 {
+            self.line_to(x1, y1)?;
+            return Ok(());
+        }
+
+        let dx0 = x0 - x1;
+        let dy0 = y0 - y1;
+        let dx2 = x2 - x1;
+        let dy2 = y2 - y1;
+        let len0 = (dx0 * dx0 + dy0 * dy0).sqrt();
+        let len2 = (dx2 * dx2 + dy2 * dy2).sqrt();
+
+        if len0 < 1e-6 || len2 < 1e-6 {
+            self.line_to(x1, y1)?;
+            return Ok(());
+        }
+
+        let u0x = dx0 / len0;
+        let u0y = dy0 / len0;
+        let u2x = dx2 / len2;
+        let u2y = dy2 / len2;
+
+        let cross = u0x * u2y - u0y * u2x;
+        if cross.abs() < 1e-6 {
+            self.line_to(x1, y1)?;
+            return Ok(());
+        }
+
+        let dot = (u0x * u2x + u0y * u2y).clamp(-1.0, 1.0);
+        let angle = dot.acos();
+        let dist = radius / (angle * 0.5).tan();
+
+        let t1x = x1 + u0x * dist;
+        let t1y = y1 + u0y * dist;
+        let t2x = x1 + u2x * dist;
+        let t2y = y1 + u2y * dist;
+
+        // Normal pointing toward circle center
+        let sign = if cross > 0.0 { 1.0 } else { -1.0 };
+        let nx = -u0y * sign;
+        let ny = u0x * sign;
+        let cx = t1x + nx * radius;
+        let cy = t1y + ny * radius;
+
+        let start_angle = (t1y - cy).atan2(t1x - cx);
+        let end_angle = (t2y - cy).atan2(t2x - cx);
+        let anticlockwise = cross > 0.0;
+
+        self.line_to(t1x, t1y)?;
+        self.arc(cx, cy, radius, start_angle, end_angle, anticlockwise)
+    }
+
     pub fn ellipse(
         &mut self,
         cx: f64,

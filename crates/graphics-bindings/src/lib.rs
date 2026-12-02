@@ -543,6 +543,12 @@ impl NativeCanvas {
     }
 
     #[napi]
+    pub fn arc_to(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, radius: f64) -> Result<()> {
+        self.inner.get_context_2d().arc_to(x1, y1, x2, y2, radius)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
     pub fn fill(&mut self) -> Result<()> {
         self.inner.get_context_2d().fill()
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
