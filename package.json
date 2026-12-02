@@ -1,6 +1,6 @@
 {
   "name": "@theresav/graphics",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "type": "module",
   "description": "Unified high-performance 2D graphics engine in Rust for Node.js and Bun",
   "main": "./dist/index.js",

@@ -2,6 +2,178 @@ import { native } from "./native.js";
 import type { EncodeOptions, ImageFormat } from "./types.js";
 import type { Image } from "./image.js";
 
+export class Path2D {
+  private _d: string;
+  private _commands: Array<{ cmd: string; args: number[] }> = [];
+
+  constructor(path?: string | Path2D) {
+    if (path instanceof Path2D) {
+      this._d = path._d;
+      this._commands = [...path._commands];
+    } else if (typeof path === "string") {
+      this._d = path;
+      this._parseSvgPath(path);
+    } else {
+      this._d = "";
+    }
+  }
+
+  private _parseSvgPath(d: string): void {
+    const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+)(?:[eE][-+]?\d+)?/g);
+    if (!tokens) return;
+
+    let i = 0;
+    let cmd = "";
+    let cx = 0, cy = 0, sx = 0, sy = 0;
+
+    const nextNum = () => parseFloat(tokens[i++]);
+    const hasNum = () => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]);
+
+    while (i < tokens.length) {
+      if (/^[a-zA-Z]$/.test(tokens[i])) {
+        cmd = tokens[i++];
+        if (cmd === "Z" || cmd === "z") {
+          this._commands.push({ cmd: "Z", args: [] });
+          cx = sx;
+          cy = sy;
+          continue;
+        }
+      }
+
+      switch (cmd) {
+        case "M":
+        case "m": {
+          let first = true;
+          while (hasNum()) {
+            let x = nextNum();
+            let y = nextNum();
+            if (cmd === "m") {
+              x += cx;
+              y += cy;
+            }
+            if (first) {
+              this._commands.push({ cmd: "M", args: [x, y] });
+              sx = x;
+              sy = y;
+              first = false;
+            } else {
+              this._commands.push({ cmd: "L", args: [x, y] });
+            }
+            cx = x;
+            cy = y;
+          }
+          break;
+        }
+        case "L":
+        case "l": {
+          while (hasNum()) {
+            let x = nextNum();
+            let y = nextNum();
+            if (cmd === "l") {
+              x += cx;
+              y += cy;
+            }
+            this._commands.push({ cmd: "L", args: [x, y] });
+            cx = x;
+            cy = y;
+          }
+          break;
+        }
+        case "H":
+        case "h": {
+          while (hasNum()) {
+            let x = nextNum();
+            if (cmd === "h") x += cx;
+            this._commands.push({ cmd: "L", args: [x, cy] });
+            cx = x;
+          }
+          break;
+        }
+        case "V":
+        case "v": {
+          while (hasNum()) {
+            let y = nextNum();
+            if (cmd === "v") y += cy;
+            this._commands.push({ cmd: "L", args: [cx, y] });
+            cy = y;
+          }
+          break;
+        }
+        case "C":
+        case "c": {
+          while (hasNum()) {
+            let c1x = nextNum(), c1y = nextNum();
+            let c2x = nextNum(), c2y = nextNum();
+            let x = nextNum(), y = nextNum();
+            if (cmd === "c") {
+              c1x += cx; c1y += cy;
+              c2x += cx; c2y += cy;
+              x += cx; y += cy;
+            }
+            this._commands.push({ cmd: "C", args: [c1x, c1y, c2x, c2y, x, y] });
+            cx = x;
+            cy = y;
+          }
+          break;
+        }
+        case "Q":
+        case "q": {
+          while (hasNum()) {
+            let qx = nextNum(), qy = nextNum();
+            let x = nextNum(), y = nextNum();
+            if (cmd === "q") {
+              qx += cx; qy += cy;
+              x += cx; y += cy;
+            }
+            this._commands.push({ cmd: "Q", args: [qx, qy, x, y] });
+            cx = x;
+            cy = y;
+          }
+          break;
+        }
+        default: {
+          if (hasNum()) i++;
+          break;
+        }
+      }
+    }
+  }
+
+  moveTo(x: number, y: number): void {
+    this._commands.push({ cmd: "M", args: [x, y] });
+  }
+  lineTo(x: number, y: number): void {
+    this._commands.push({ cmd: "L", args: [x, y] });
+  }
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void {
+    this._commands.push({ cmd: "C", args: [c1x, c1y, c2x, c2y, x, y] });
+  }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void {
+    this._commands.push({ cmd: "Q", args: [cx, cy, x, y] });
+  }
+  rect(x: number, y: number, w: number, h: number): void {
+    this.moveTo(x, y);
+    this.lineTo(x + w, y);
+    this.lineTo(x + w, y + h);
+    this.lineTo(x, y + h);
+    this.closePath();
+  }
+  closePath(): void {
+    this._commands.push({ cmd: "Z", args: [] });
+  }
+
+  _replay(ctx: { beginPath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void; quadraticCurveTo(cx: number, cy: number, x: number, y: number): void; closePath(): void }): void {
+    ctx.beginPath();
+    for (const { cmd, args } of this._commands) {
+      if (cmd === "M") ctx.moveTo(args[0], args[1]);
+      else if (cmd === "L") ctx.lineTo(args[0], args[1]);
+      else if (cmd === "C") ctx.bezierCurveTo(args[0], args[1], args[2], args[3], args[4], args[5]);
+      else if (cmd === "Q") ctx.quadraticCurveTo(args[0], args[1], args[2], args[3]);
+      else if (cmd === "Z") ctx.closePath();
+    }
+  }
+}
+
 export class ImageData {
   readonly width: number;
   readonly height: number;
@@ -82,7 +254,7 @@ export class CanvasRenderingContext2D {
     this._canvas.native.transform(a, b, c, d, e, f);
   }
 
-  clip(): void {
+  clip(_fillRule?: string): void {
     this._canvas.native.clip();
   }
 
@@ -268,11 +440,17 @@ export class CanvasRenderingContext2D {
     this._canvas.native.ellipse(cx, cy, radiusX, radiusY, rotation, startAngle, endAngle, anticlockwise);
   }
 
-  fill(): void {
+  fill(pathOrRule?: Path2D | string): void {
+    if (pathOrRule instanceof Path2D) {
+      pathOrRule._replay(this);
+    }
     this._canvas.native.fill();
   }
 
-  stroke(): void {
+  stroke(path?: Path2D): void {
+    if (path instanceof Path2D) {
+      path._replay(this);
+    }
     this._canvas.native.stroke();
   }
 

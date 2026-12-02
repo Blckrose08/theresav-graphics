@@ -103,6 +103,6 @@ export const GlobalFonts = {
 };
 
 export { Image } from "./image.js";
-export { Canvas, CanvasRenderingContext2D, CanvasGradient, ImageData } from "./canvas.js";
+export { Canvas, CanvasRenderingContext2D, CanvasGradient, ImageData, Path2D } from "./canvas.js";
 export * from "./types.js";
 export default Graphics;
