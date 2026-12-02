@@ -79,7 +79,11 @@ export class CanvasRenderingContext2D {
   }
 
   transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
-    this._canvas.native.setTransform(a, b, c, d, e, f);
+    this._canvas.native.transform(a, b, c, d, e, f);
+  }
+
+  clip(): void {
+    this._canvas.native.clip();
   }
 
   // 2. Gradients & Styles
@@ -123,8 +127,16 @@ export class CanvasRenderingContext2D {
     this._canvas.native.setLineJoin(join);
   }
 
+  set miterLimit(limit: number) {
+    this._canvas.native.setMiterLimit(limit);
+  }
+
   set globalAlpha(alpha: number) {
     this._canvas.native.setGlobalAlpha(alpha);
+  }
+
+  set globalCompositeOperation(op: string) {
+    this._canvas.native.setGlobalCompositeOperation(op);
   }
 
   // 3. Shadows
@@ -266,7 +278,7 @@ export class CanvasRenderingContext2D {
 
   // 7. Image Drawing
   drawImage(
-    image: Image,
+    image: Image | Canvas,
     arg1: number,
     arg2: number,
     arg3?: number,
@@ -278,6 +290,18 @@ export class CanvasRenderingContext2D {
   ): void {
     const iw = image.width;
     const ih = image.height;
+    const isCanvas = image instanceof Canvas || (image as any).getContext !== undefined;
+
+    if (isCanvas) {
+      if (arg5 !== undefined && arg6 !== undefined && arg7 !== undefined && arg8 !== undefined) {
+        this._canvas.native.drawCanvas(image.native, arg1, arg2, arg3!, arg4!, arg5, arg6, arg7, arg8);
+      } else if (arg3 !== undefined && arg4 !== undefined) {
+        this._canvas.native.drawCanvas(image.native, 0, 0, iw, ih, arg1, arg2, arg3, arg4);
+      } else {
+        this._canvas.native.drawCanvas(image.native, 0, 0, iw, ih, arg1, arg2, iw, ih);
+      }
+      return;
+    }
 
     if (arg5 !== undefined && arg6 !== undefined && arg7 !== undefined && arg8 !== undefined) {
       this._canvas.native.drawImage(image.native, arg1, arg2, arg3!, arg4!, arg5, arg6, arg7, arg8);
@@ -359,6 +383,14 @@ export class Canvas {
     this._native.setTransform(a, b, c, d, e, f);
   }
 
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    this._native.transform(a, b, c, d, e, f);
+  }
+
+  clip(): void {
+    this._native.clip();
+  }
+
   resetTransform(): void {
     this._native.resetTransform();
   }
@@ -403,8 +435,16 @@ export class Canvas {
     this._native.setLineJoin(join);
   }
 
+  set miterLimit(limit: number) {
+    this._native.setMiterLimit(limit);
+  }
+
   set globalAlpha(alpha: number) {
     this._native.setGlobalAlpha(alpha);
+  }
+
+  set globalCompositeOperation(op: string) {
+    this._native.setGlobalCompositeOperation(op);
   }
 
   set shadowColor(color: string) {
@@ -541,7 +581,7 @@ export class Canvas {
   }
 
   drawImage(
-    image: Image,
+    image: Image | Canvas,
     arg1: number,
     arg2: number,
     arg3?: number,
@@ -553,6 +593,18 @@ export class Canvas {
   ): void {
     const iw = image.width;
     const ih = image.height;
+    const isCanvas = image instanceof Canvas || (image as any).getContext !== undefined;
+
+    if (isCanvas) {
+      if (arg5 !== undefined && arg6 !== undefined && arg7 !== undefined && arg8 !== undefined) {
+        this._native.drawCanvas(image.native, arg1, arg2, arg3!, arg4!, arg5, arg6, arg7, arg8);
+      } else if (arg3 !== undefined && arg4 !== undefined) {
+        this._native.drawCanvas(image.native, 0, 0, iw, ih, arg1, arg2, arg3, arg4);
+      } else {
+        this._native.drawCanvas(image.native, 0, 0, iw, ih, arg1, arg2, iw, ih);
+      }
+      return;
+    }
 
     if (arg5 !== undefined && arg6 !== undefined && arg7 !== undefined && arg8 !== undefined) {
       this._native.drawImage(image.native, arg1, arg2, arg3!, arg4!, arg5, arg6, arg7, arg8);
@@ -577,12 +629,17 @@ export class Canvas {
     return new ImageData(width, height);
   }
 
-  async toBuffer(format: ImageFormat = "png", options?: EncodeOptions): Promise<Buffer> {
-    return this._native.toBuffer(format, options?.quality);
+  toBuffer(format: ImageFormat | string = "png", options?: EncodeOptions): Buffer {
+    const fmt = format.includes("jpeg") || format.includes("jpg") ? "jpeg" : format.includes("webp") ? "webp" : "png";
+    return this._native.toBuffer(fmt, options?.quality);
   }
 
-  async encode(format: ImageFormat = "png", options?: EncodeOptions): Promise<Buffer> {
-    return this._native.toBuffer(format, options?.quality);
+  encodeSync(format: ImageFormat | string = "png", options?: EncodeOptions): Buffer {
+    return this.toBuffer(format, options);
+  }
+
+  async encode(format: ImageFormat | string = "png", options?: EncodeOptions): Promise<Buffer> {
+    return this.toBuffer(format, options);
   }
 
   async toFile(path: string, format: ImageFormat = "png", options?: EncodeOptions): Promise<void> {

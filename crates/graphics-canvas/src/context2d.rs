@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use graphics_core::PixelBuffer;
 use graphics_font::{FontManager, TextLayout, TextMetrics};
-use graphics_renderer::{LineCap, LineJoin, Path2D, SoftwareRasterizer, Transform2D};
+use graphics_renderer::{CompositeOperation, LineCap, LineJoin, Path2D, SoftwareRasterizer, Transform2D};
 use crate::error::CanvasResult;
 use crate::state::{CanvasStateStack, TextAlign, TextBaseline};
 use crate::style::{CanvasGradient, CanvasStyle};
@@ -61,8 +61,30 @@ impl<'a> CanvasRenderingContext2D<'a> {
         Ok(())
     }
 
+    pub fn transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) -> CanvasResult<()> {
+        let t = Transform2D::new(a, b, c, d, e, f)?;
+        let state = self.states.current_mut();
+        state.transform = state.transform.multiply(&t);
+        Ok(())
+    }
+
     pub fn reset_transform(&mut self) {
         self.states.current_mut().transform = Transform2D::identity();
+    }
+
+    pub fn clip(&mut self) {
+        let bw = self.buffer.width();
+        let bh = self.buffer.height();
+        let state = self.states.current();
+        let existing = state.clip_mask.as_deref().map(|v| v.as_slice());
+        let mask = SoftwareRasterizer::rasterize_clip_mask(
+            bw,
+            bh,
+            self.current_path,
+            &state.transform,
+            existing,
+        );
+        self.states.current_mut().clip_mask = Some(Arc::new(mask));
     }
 
     // 2. Style API
@@ -110,8 +132,18 @@ impl<'a> CanvasRenderingContext2D<'a> {
         }
     }
 
+    pub fn set_miter_limit(&mut self, limit: f64) {
+        if limit > 0.0 && limit.is_finite() {
+            self.states.current_mut().miter_limit = limit;
+        }
+    }
+
     pub fn set_global_alpha(&mut self, alpha: f32) {
         self.states.current_mut().global_alpha = alpha.clamp(0.0, 1.0);
+    }
+
+    pub fn set_global_composite_operation(&mut self, op: &str) {
+        self.states.current_mut().composite_op = CompositeOperation::from_str_name(op);
     }
 
     // 3. Shadow API
@@ -130,18 +162,39 @@ impl<'a> CanvasRenderingContext2D<'a> {
         self.states.current_mut().shadow_offset_y = oy;
     }
 
+    pub fn set_shadow_offset_x(&mut self, ox: f64) {
+        self.states.current_mut().shadow_offset_x = ox;
+    }
+
+    pub fn set_shadow_offset_y(&mut self, oy: f64) {
+        self.states.current_mut().shadow_offset_y = oy;
+    }
+
     // 4. Text & Font API
     pub fn set_font(&mut self, font_str: &str) {
-        let parts: Vec<&str> = font_str.split_whitespace().collect();
-        for part in &parts {
+        let mut family_parts: Vec<&str> = Vec::new();
+        let mut found_size = false;
+        for part in font_str.split_whitespace() {
             let clean = part.trim_matches(|c| c == '\'' || c == '"');
-            if clean.ends_with("px") {
+            if !found_size && clean.ends_with("px") {
                 if let Ok(size) = clean.trim_end_matches("px").parse::<f32>() {
                     self.states.current_mut().font_size = size;
+                    found_size = true;
+                    continue;
                 }
-            } else if !clean.eq_ignore_ascii_case("bold") && !clean.eq_ignore_ascii_case("italic") {
-                self.states.current_mut().font_family = clean.to_string();
             }
+            if !found_size
+                && (clean.eq_ignore_ascii_case("bold")
+                    || clean.eq_ignore_ascii_case("italic")
+                    || clean.eq_ignore_ascii_case("normal")
+                    || clean.chars().all(|c| c.is_ascii_digit()))
+            {
+                continue;
+            }
+            family_parts.push(part);
+        }
+        if !family_parts.is_empty() {
+            self.states.current_mut().font_family = family_parts.join(" ");
         }
     }
 
@@ -212,55 +265,82 @@ impl<'a> CanvasRenderingContext2D<'a> {
         };
 
         let brush = state.fill_style.to_brush();
-        let color = brush.color_at(x, y);
 
         let bw = self.buffer.width() as i32;
         let bh = self.buffer.height() as i32;
+        let bw_usize = bw as usize;
+        let is_identity = state.transform == Transform2D::identity();
 
         for g in glyphs {
-            let gx = (x + x_offset + g.x + g.metrics.xmin as f64).round() as i32;
-            let gy = (y + y_offset - g.metrics.height as f64 - g.metrics.ymin as f64).round() as i32;
+            let local_gx = x + x_offset + g.x + g.metrics.xmin as f64;
+            let local_gy = y + y_offset - g.metrics.height as f64 - g.metrics.ymin as f64;
 
             let gw = g.metrics.width as i32;
             let gh = g.metrics.height as i32;
 
-            for r in 0..gh {
-                let py = gy + r;
-                if py < 0 || py >= bh {
-                    continue;
+            if is_identity {
+                let gx = local_gx.round() as i32;
+                let gy = local_gy.round() as i32;
+
+                for r in 0..gh {
+                    let py = gy + r;
+                    if py < 0 || py >= bh {
+                        continue;
+                    }
+
+                    let row = self.buffer.row_mut(py as u32)?;
+                    let (chunks, _) = row.as_chunks_mut::<4>();
+                    let mask_row = state.clip_mask.as_deref().map(|m| &m[py as usize * bw_usize..]);
+
+                    for c in 0..gw {
+                        let px = gx + c;
+                        if px < 0 || px >= bw {
+                            continue;
+                        }
+
+                        let alpha_val = g.bitmap[(r * gw + c) as usize];
+                        if alpha_val == 0 {
+                            continue;
+                        }
+
+                        let clip_m = mask_row.map(|mr| mr[px as usize] as f32 / 255.0).unwrap_or(1.0);
+                        if clip_m <= 0.0 {
+                            continue;
+                        }
+
+                        let color = brush.color_at(px as f64, py as f64);
+                        let glyph_alpha = (alpha_val as f32 / 255.0) * state.global_alpha * clip_m;
+                        SoftwareRasterizer::blend_pixel_op(&mut chunks[px as usize], color, glyph_alpha, state.composite_op);
+                    }
                 }
-
-                let row = self.buffer.row_mut(py as u32)?;
-                let (chunks, _) = row.as_chunks_mut::<4>();
-
-                for c in 0..gw {
-                    let px = gx + c;
-                    if px < 0 || px >= bw {
-                        continue;
-                    }
-
-                    let alpha_val = g.bitmap[(r * gw + c) as usize];
-                    if alpha_val == 0 {
-                        continue;
-                    }
-
-                    let glyph_alpha = (alpha_val as f32 / 255.0) * state.global_alpha;
-                    let dst_px = &mut chunks[px as usize];
-
-                    // Alpha blending
-                    let src_a = (color[3] as f32 / 255.0) * glyph_alpha;
-                    let dst_a = dst_px[3] as f32 / 255.0;
-                    let out_a = src_a + dst_a * (1.0 - src_a);
-
-                    if out_a > 0.0 {
-                        let r_out = (color[0] as f32 * src_a + dst_px[0] as f32 * dst_a * (1.0 - src_a)) / out_a;
-                        let g_out = (color[1] as f32 * src_a + dst_px[1] as f32 * dst_a * (1.0 - src_a)) / out_a;
-                        let b_out = (color[2] as f32 * src_a + dst_px[2] as f32 * dst_a * (1.0 - src_a)) / out_a;
-
-                        dst_px[0] = r_out.round().clamp(0.0, 255.0) as u8;
-                        dst_px[1] = g_out.round().clamp(0.0, 255.0) as u8;
-                        dst_px[2] = b_out.round().clamp(0.0, 255.0) as u8;
-                        dst_px[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+            } else {
+                for r in 0..gh {
+                    for c in 0..gw {
+                        let alpha_val = g.bitmap[(r * gw + c) as usize];
+                        if alpha_val == 0 {
+                            continue;
+                        }
+                        let lx = local_gx + c as f64;
+                        let ly = local_gy + r as f64;
+                        let (tx, ty) = state.transform.transform_point(lx, ly);
+                        let px = tx.round() as i32;
+                        let py = ty.round() as i32;
+                        if px < 0 || px >= bw || py < 0 || py >= bh {
+                            continue;
+                        }
+                        let clip_m = state
+                            .clip_mask
+                            .as_deref()
+                            .map(|m| m[py as usize * bw_usize + px as usize] as f32 / 255.0)
+                            .unwrap_or(1.0);
+                        if clip_m <= 0.0 {
+                            continue;
+                        }
+                        let color = brush.color_at(lx, ly);
+                        let glyph_alpha = (alpha_val as f32 / 255.0) * state.global_alpha * clip_m;
+                        let row = self.buffer.row_mut(py as u32)?;
+                        let (chunks, _) = row.as_chunks_mut::<4>();
+                        SoftwareRasterizer::blend_pixel_op(&mut chunks[px as usize], color, glyph_alpha, state.composite_op);
                     }
                 }
             }
@@ -410,7 +490,7 @@ impl<'a> CanvasRenderingContext2D<'a> {
     pub fn fill_rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> CanvasResult<()> {
         let state = self.states.current();
         let brush = state.fill_style.to_brush();
-        SoftwareRasterizer::fill_rect(
+        SoftwareRasterizer::fill_rect_with_options(
             self.buffer,
             x,
             y,
@@ -419,6 +499,8 @@ impl<'a> CanvasRenderingContext2D<'a> {
             &brush,
             &state.transform,
             state.global_alpha,
+            state.clip_mask.as_deref().map(|v| v.as_slice()),
+            state.composite_op,
         )?;
         Ok(())
     }
@@ -448,12 +530,14 @@ impl<'a> CanvasRenderingContext2D<'a> {
     pub fn fill(&mut self) -> CanvasResult<()> {
         let state = self.states.current();
         let brush = state.fill_style.to_brush();
-        SoftwareRasterizer::fill_path(
+        SoftwareRasterizer::fill_path_with_options(
             self.buffer,
-            &self.current_path,
+            self.current_path,
             &brush,
             &state.transform,
             state.global_alpha,
+            state.clip_mask.as_deref().map(|v| v.as_slice()),
+            state.composite_op,
         )?;
         Ok(())
     }
@@ -461,15 +545,17 @@ impl<'a> CanvasRenderingContext2D<'a> {
     pub fn stroke(&mut self) -> CanvasResult<()> {
         let state = self.states.current();
         let brush = state.stroke_style.to_brush();
-        SoftwareRasterizer::stroke_path(
+        SoftwareRasterizer::stroke_path_with_options(
             self.buffer,
-            &self.current_path,
+            self.current_path,
             state.line_width,
             state.line_cap,
             state.line_join,
             &brush,
             &state.transform,
             state.global_alpha,
+            state.clip_mask.as_deref().map(|v| v.as_slice()),
+            state.composite_op,
         )?;
         Ok(())
     }
@@ -486,11 +572,12 @@ impl<'a> CanvasRenderingContext2D<'a> {
         dw: f64,
         dh: f64,
     ) -> CanvasResult<()> {
-        let state = self.states.current();
+        let state = self.states.current().clone();
         let alpha = state.global_alpha;
 
         let bw = self.buffer.width() as i32;
         let bh = self.buffer.height() as i32;
+        let bw_usize = bw as usize;
         let iw = image.width() as i32;
         let ih = image.height() as i32;
 
@@ -498,50 +585,53 @@ impl<'a> CanvasRenderingContext2D<'a> {
             return Ok(());
         }
 
-        let start_dst_x = (dx.round() as i32).max(0);
-        let end_dst_x = ((dx + dw).round() as i32).min(bw);
-        let start_dst_y = (dy.round() as i32).max(0);
-        let end_dst_y = ((dy + dh).round() as i32).min(bh);
+        let (tdx, tdy) = state.transform.transform_point(dx, dy);
+        let tdw = dw * state.transform.a.hypot(state.transform.b);
+        let tdh = dh * state.transform.c.hypot(state.transform.d);
 
-        let scale_x = sw / dw;
-        let scale_y = sh / dh;
+        let start_dst_x = (tdx.round() as i32).max(0);
+        let end_dst_x = ((tdx + tdw).round() as i32).min(bw);
+        let start_dst_y = (tdy.round() as i32).max(0);
+        let end_dst_y = ((tdy + tdh).round() as i32).min(bh);
+
+        let scale_x = sw / tdw.max(1e-6);
+        let scale_y = sh / tdh.max(1e-6);
 
         for y in start_dst_y..end_dst_y {
             let buf_row = self.buffer.row_mut(y as u32)?;
             let (chunks, _) = buf_row.as_chunks_mut::<4>();
+            let mask_row = state.clip_mask.as_deref().map(|m| &m[y as usize * bw_usize..]);
 
-            let src_y = (sy + (y as f64 - dy) * scale_y).floor() as i32;
+            let src_y = (sy + (y as f64 - tdy) * scale_y).floor() as i32;
             if src_y < 0 || src_y >= ih {
                 continue;
             }
             let img_row = image.row(src_y as u32)?;
 
             for x in start_dst_x..end_dst_x {
-                let src_x = (sx + (x as f64 - dx) * scale_x).floor() as i32;
+                let clip_m = mask_row.map(|mr| mr[x as usize] as f32 / 255.0).unwrap_or(1.0);
+                if clip_m <= 0.0 {
+                    continue;
+                }
+
+                let src_x = (sx + (x as f64 - tdx) * scale_x).floor() as i32;
                 if src_x < 0 || src_x >= iw {
                     continue;
                 }
 
                 let i_off = src_x as usize * 4;
-                let src_a = (img_row[i_off + 3] as f32 / 255.0) * alpha;
-                if src_a <= 0.0 {
-                    continue;
-                }
-
-                let dst_px = &mut chunks[x as usize];
-                let dst_a = dst_px[3] as f32 / 255.0;
-                let out_a = src_a + dst_a * (1.0 - src_a);
-
-                if out_a > 0.0 {
-                    let r = (img_row[i_off] as f32 * src_a + dst_px[0] as f32 * dst_a * (1.0 - src_a)) / out_a;
-                    let g = (img_row[i_off + 1] as f32 * src_a + dst_px[1] as f32 * dst_a * (1.0 - src_a)) / out_a;
-                    let b = (img_row[i_off + 2] as f32 * src_a + dst_px[2] as f32 * dst_a * (1.0 - src_a)) / out_a;
-
-                    dst_px[0] = r.round().clamp(0.0, 255.0) as u8;
-                    dst_px[1] = g.round().clamp(0.0, 255.0) as u8;
-                    dst_px[2] = b.round().clamp(0.0, 255.0) as u8;
-                    dst_px[3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
-                }
+                let src_px = [
+                    img_row[i_off],
+                    img_row[i_off + 1],
+                    img_row[i_off + 2],
+                    img_row[i_off + 3],
+                ];
+                SoftwareRasterizer::blend_pixel_op(
+                    &mut chunks[x as usize],
+                    src_px,
+                    alpha * clip_m,
+                    state.composite_op,
+                );
             }
         }
 

@@ -73,14 +73,31 @@ export function createCanvas(width: number, height: number): Canvas {
   return Graphics.createCanvas(width, height);
 }
 
+export async function loadImage(source: Buffer | string): Promise<Image> {
+  if (typeof source === "string") {
+    return Graphics.open(source);
+  }
+  return Graphics.fromBuffer(source);
+}
+
 export const GlobalFonts = {
-  register(font: Buffer | string, name?: string): void {
-    Graphics.registerFont(font, name);
+  register(font: Buffer | string, name?: string): boolean {
+    try {
+      Graphics.registerFont(font, name);
+      return true;
+    } catch {
+      return false;
+    }
   },
-  registerFromPath(path: string, name?: string): void {
-    Graphics.registerFont(path, name);
+  registerFromPath(path: string, name?: string): boolean {
+    try {
+      Graphics.registerFont(path, name);
+      return true;
+    } catch {
+      return false;
+    }
   },
-  has(name: string): boolean {
+  has(_name: string): boolean {
     return true;
   }
 };

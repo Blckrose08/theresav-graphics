@@ -313,8 +313,19 @@ impl NativeCanvas {
     }
 
     #[napi]
+    pub fn transform(&mut self, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64) -> Result<()> {
+        self.inner.get_context_2d().transform(a, b, c, d, e, f)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
     pub fn reset_transform(&mut self) {
         self.inner.get_context_2d().reset_transform();
+    }
+
+    #[napi]
+    pub fn clip(&mut self) {
+        self.inner.get_context_2d().clip();
     }
 
     #[napi]
@@ -325,6 +336,16 @@ impl NativeCanvas {
     #[napi]
     pub fn set_line_join(&mut self, join: String) {
         self.inner.get_context_2d().set_line_join_str(&join);
+    }
+
+    #[napi]
+    pub fn set_miter_limit(&mut self, limit: f64) {
+        self.inner.get_context_2d().set_miter_limit(limit);
+    }
+
+    #[napi]
+    pub fn set_global_composite_operation(&mut self, op: String) {
+        self.inner.get_context_2d().set_global_composite_operation(&op);
     }
 
     #[napi]
@@ -340,12 +361,12 @@ impl NativeCanvas {
 
     #[napi]
     pub fn set_shadow_offset_x(&mut self, ox: f64) {
-        self.inner.get_context_2d().set_shadow_offset(ox, 0.0);
+        self.inner.get_context_2d().set_shadow_offset_x(ox);
     }
 
     #[napi]
     pub fn set_shadow_offset_y(&mut self, oy: f64) {
-        self.inner.get_context_2d().set_shadow_offset(0.0, oy);
+        self.inner.get_context_2d().set_shadow_offset_y(oy);
     }
 
     #[napi]
@@ -548,6 +569,26 @@ impl NativeCanvas {
     ) -> Result<()> {
         self.inner.get_context_2d().draw_image(
             image.inner.buffer(),
+            sx, sy, sw, sh,
+            dx, dy, dw, dh,
+        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+    }
+
+    #[napi]
+    pub fn draw_canvas(
+        &mut self,
+        canvas: &NativeCanvas,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+        dx: f64,
+        dy: f64,
+        dw: f64,
+        dh: f64,
+    ) -> Result<()> {
+        self.inner.get_context_2d().draw_image(
+            canvas.inner.buffer(),
             sx, sy, sw, sh,
             dx, dy, dw, dh,
         ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))

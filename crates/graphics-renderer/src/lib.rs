@@ -7,7 +7,7 @@ pub mod transform;
 pub use brush::Brush;
 pub use error::{RenderError, RenderResult};
 pub use path::{Path2D, PathCommand};
-pub use rasterizer::{LineCap, LineJoin, SoftwareRasterizer};
+pub use rasterizer::{CompositeOperation, LineCap, LineJoin, SoftwareRasterizer};
 pub use transform::Transform2D;
 
 #[cfg(test)]

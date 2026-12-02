@@ -53,10 +53,15 @@ impl FontManager {
     }
 
     pub fn get(&self, name: &str) -> FontResult<Arc<Font>> {
-        let clean = name.trim().to_lowercase();
         if let Ok(lock) = self.fonts.read() {
-            if let Some(font) = lock.get(&clean) {
-                return Ok(Arc::clone(font));
+            for candidate in name.split(',') {
+                let clean = candidate.trim().trim_matches(|c| c == '"' || c == '\'').to_lowercase();
+                if clean.is_empty() {
+                    continue;
+                }
+                if let Some(font) = lock.get(&clean) {
+                    return Ok(Arc::clone(font));
+                }
             }
             if let Some(first) = lock.values().next() {
                 return Ok(Arc::clone(first));

@@ -1,4 +1,5 @@
-use graphics_renderer::{LineCap, LineJoin, Transform2D};
+use std::sync::Arc;
+use graphics_renderer::{CompositeOperation, LineCap, LineJoin, Transform2D};
 use crate::error::{CanvasError, CanvasResult};
 use crate::style::CanvasStyle;
 
@@ -27,7 +28,10 @@ pub struct CanvasState {
     pub line_width: f64,
     pub line_cap: LineCap,
     pub line_join: LineJoin,
+    pub miter_limit: f64,
     pub global_alpha: f32,
+    pub composite_op: CompositeOperation,
+    pub clip_mask: Option<Arc<Vec<u8>>>,
     pub font_size: f32,
     pub font_family: String,
     pub text_align: TextAlign,
@@ -47,7 +51,10 @@ impl Default for CanvasState {
             line_width: 1.0,
             line_cap: LineCap::Butt,
             line_join: LineJoin::Miter,
+            miter_limit: 10.0,
             global_alpha: 1.0,
+            composite_op: CompositeOperation::SourceOver,
+            clip_mask: None,
             font_size: 16.0,
             font_family: "sans-serif".to_string(),
             text_align: TextAlign::default(),
